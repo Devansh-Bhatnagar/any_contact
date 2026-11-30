@@ -148,6 +148,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
               {item.hasFlag && <OfferFlagBadge size="sm" />}
 
+              {(item as any).badgeText && (
+                <span
+                  style={{
+                    fontSize: '10.5px',
+                    fontWeight: 800,
+                    padding: '2px 7px',
+                    borderRadius: '8px',
+                    backgroundColor: isActive ? 'var(--primary)' : 'rgba(15, 118, 110, 0.15)',
+                    color: isActive ? '#FFFFFF' : '#0F766E',
+                    letterSpacing: '0.02em',
+                  }}
+                >
+                  {(item as any).badgeText}
+                </span>
+              )}
+
               {item.badge !== undefined && (
                 <span
                   style={{

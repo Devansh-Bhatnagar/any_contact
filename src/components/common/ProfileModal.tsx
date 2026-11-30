@@ -18,7 +18,6 @@ import { useTheme } from '../../hooks/useTheme';
 import { useAuth } from '../../store/AuthContext';
 import { useBusinesses } from '../../store/BusinessContext';
 import { Icon } from './Icon';
-import { ImagePickerService } from '../../services/imagePickerService';
 import { AuthService } from '../../services/authService';
 import { RegisterBusinessModal } from '../business/RegisterBusinessModal';
 import { Business } from '../../types/business';
@@ -67,22 +66,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   }, [visible, user, refreshMyBusinesses, refreshNotifications]);
 
   const handleUploadPhoto = () => {
-    ImagePickerService.promptSelectImage(
-      async (picked) => {
-        const uploadedUrl = await AuthService.uploadAvatarToBackend(
-          picked.uri,
-          picked.fileName,
-          picked.type
-        );
-        await updateProfile({ avatarUrl: uploadedUrl });
-      },
-      {
-        hasExistingImage: !!user?.avatarUrl,
-        onRemove: async () => {
-          await updateProfile({ avatarUrl: undefined });
-        },
-      }
-    );
+    Alert.alert('Notice', 'Photo upload is not available in this release.');
   };
 
   const handleSubmitDraftBusiness = async (biz: Business) => {

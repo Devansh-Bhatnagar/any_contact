@@ -1,4 +1,4 @@
-package com.businesscontacts
+package com.leadsphonebook.app
 
 import android.app.Application
 import com.facebook.react.PackageList
@@ -16,7 +16,6 @@ class MainApplication : Application(), ReactApplication {
         PackageList(this).packages.apply {
           add(VoiceRecognitionPackage())
           add(ContactsPackage())
-          add(ImagePickerPackage())
         },
     )
   }

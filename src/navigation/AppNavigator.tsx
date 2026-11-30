@@ -88,34 +88,6 @@ const MainTabs: React.FC = () => {
           ),
         }}
       />
-      {/* Center Highlighted Raised Keypad Dialer Tab */}
-      <Tab.Screen
-        name="Dialer"
-        component={DialerScreen}
-        options={{
-          tabBarLabel: () => null,
-          tabBarIcon: ({ focused }) => (
-            <View
-              style={[
-                styles.centerDialerWrap,
-                {
-                  backgroundColor: colors.primary,
-                  borderColor: isDark ? '#162032' : '#FFFFFF',
-                  shadowColor: colors.primary,
-                },
-                focused && styles.centerDialerFocused,
-              ]}
-            >
-              <Icon
-                name="dialpad"
-                size={24}
-                color="#FFFFFF"
-                strokeWidth={2.4}
-              />
-            </View>
-          ),
-        }}
-      />
       <Tab.Screen
         name="Dashboard"
         component={DashboardScreen}

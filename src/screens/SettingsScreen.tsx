@@ -18,7 +18,6 @@ import { useTheme } from '../hooks/useTheme';
 import { usePhoneBook } from '../store/PhoneBookContext';
 import { useAuth } from '../store/AuthContext';
 import { Icon } from '../components/common/Icon';
-import { ImagePickerService } from '../services/imagePickerService';
 import { typography } from '../theme/typography';
 import { spacing, borderRadius, shadows } from '../theme/spacing';
 
@@ -66,21 +65,7 @@ export const SettingsScreen: React.FC = () => {
           {isAuthenticated && user ? (
             <>
               <View style={styles.profileRow}>
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={() =>
-                    ImagePickerService.promptSelectImage(
-                      async (picked) => {
-                        await updateProfile({ avatarUrl: picked.uri });
-                      },
-                      {
-                        hasExistingImage: !!user.avatarUrl,
-                        onRemove: async () => {
-                          await updateProfile({ avatarUrl: undefined });
-                        },
-                      }
-                    )
-                  }
+                <View
                   style={{ position: 'relative' }}
                 >
                   <View
@@ -99,24 +84,7 @@ export const SettingsScreen: React.FC = () => {
                       <Text style={styles.avatarText}>{userInitial}</Text>
                     )}
                   </View>
-                  <View
-                    style={{
-                      position: 'absolute',
-                      bottom: -2,
-                      right: -2,
-                      width: 22,
-                      height: 22,
-                      borderRadius: 11,
-                      backgroundColor: '#1877F2',
-                      justifyContent: 'center',
-                      alignItems: 'center',
-                      borderWidth: 2,
-                      borderColor: '#FFFFFF',
-                    }}
-                  >
-                    <Icon name="camera" size={11} color="#FFFFFF" strokeWidth={2.3} />
-                  </View>
-                </TouchableOpacity>
+                </View>
                 <View style={styles.profileInfo}>
                   <Text style={[styles.profileName, { color: colors.text }]}>
                     {user.name || 'User'}

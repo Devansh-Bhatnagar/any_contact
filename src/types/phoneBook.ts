@@ -16,6 +16,15 @@ export interface PhoneBookContact {
   hasApp: boolean; // true: App Call connected, false: App not available
   isFavorite?: boolean;
   offers?: string[];
+  company?: string;
+  designation?: string;
+  address?: string;
+  website?: string;
+  type?: 'personal' | 'business';
+  notes?: string;
+  source?: string;
+  nameSource?: 'typed' | 'voice' | 'photo' | 'ocr' | 'import' | 'qr';
+  photoUrl?: string;
 }
 
 export interface EmergencyItem {

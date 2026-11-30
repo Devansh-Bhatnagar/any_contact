@@ -1,4 +1,4 @@
-package com.businesscontacts
+package com.leadsphonebook.app
 
 import android.content.ContentResolver
 import android.content.pm.PackageManager

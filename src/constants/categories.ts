@@ -20,7 +20,7 @@ export const ALL_CATEGORIES: BusinessCategory[] = [
   'Travel',
   'Professional Services',
   'Technology & SaaS',
-  'Hospitality & Food',
+  'Hospitality & Food222',
   'Logistics & Supply',
   'Arts & Entertainment',
   'Beauty & Personal Care',

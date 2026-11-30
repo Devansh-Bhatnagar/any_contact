@@ -20,7 +20,6 @@ import { useAuth } from '../../store/AuthContext';
 import { useBusinesses } from '../../store/BusinessContext';
 import { Icon } from '../common/Icon';
 import { ALL_CATEGORIES, CATEGORY_COLORS } from '../../constants/categories';
-import { ImagePickerService } from '../../services/imagePickerService';
 import { isValidEmailFormat } from '../../services/authService';
 import { typography } from '../../theme/typography';
 import { spacing, borderRadius, shadows } from '../../theme/spacing';
@@ -167,15 +166,7 @@ export const RegisterBusinessModal: React.FC<RegisterBusinessModalProps> = ({
   };
 
   const handlePickBusinessImage = () => {
-    ImagePickerService.promptSelectImage(
-      (picked) => {
-        setImageUri(picked.uri);
-      },
-      {
-        hasExistingImage: !!imageUri,
-        onRemove: () => setImageUri(undefined),
-      }
-    );
+    Alert.alert('Notice', 'Photo upload is not available in this release.');
   };
 
   const handleSubmit = async () => {

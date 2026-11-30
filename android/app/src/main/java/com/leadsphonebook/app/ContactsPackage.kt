@@ -1,4 +1,4 @@
-package com.businesscontacts
+package com.leadsphonebook.app
 
 import android.view.View
 import com.facebook.react.ReactPackage

@@ -15,7 +15,7 @@ export type RootStackParamList = {
 export type MainTabParamList = {
   Contacts: undefined;
   Status: undefined;
-  Dialer: undefined;
+  Dialer?: undefined;
   Bestie?: undefined;
   Dashboard: undefined;
   Settings: undefined;

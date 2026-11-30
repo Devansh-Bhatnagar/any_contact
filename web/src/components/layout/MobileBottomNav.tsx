@@ -6,7 +6,7 @@ import { OfferFlagBadge } from '../common/OfferFlagBadge';
 interface MobileBottomNavProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
-  onOpenRegisterBusiness: () => void;
+  onOpenRegisterBusiness?: () => void;
 }
 
 export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({

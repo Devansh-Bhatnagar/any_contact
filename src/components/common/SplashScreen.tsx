@@ -12,7 +12,7 @@ interface SplashScreenProps {
   onFinish: () => void;
 }
 
-const SPLASH_VIDEO = require('../../assets/images/aycontact_video.mp4');
+const SPLASH_VIDEO = require('../../assets/images/anycontact_video.mp4');
 
 export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
   const splashOpacity = useRef(new Animated.Value(1)).current;

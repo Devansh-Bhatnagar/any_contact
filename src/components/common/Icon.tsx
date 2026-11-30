@@ -68,6 +68,8 @@ export type IconName =
   | 'users'
   | 'dashboard'
   | 'sparkles'
+  | 'qr-code'
+  | 'scan'
   | 'plus'
   | 'edit'
   | 'tag'
@@ -695,6 +697,20 @@ export const Icon: React.FC<IconProps> = ({
         <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
           <Path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
           <Circle cx="12" cy="13" r="4" stroke={color} strokeWidth={strokeWidth} />
+        </Svg>
+      );
+
+    case 'qr-code':
+    case 'scan':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <Rect x="3" y="3" width="7" height="7" rx="1.5" stroke={color} strokeWidth={strokeWidth} />
+          <Rect x="5.5" y="5.5" width="2" height="2" fill={color} />
+          <Rect x="14" y="3" width="7" height="7" rx="1.5" stroke={color} strokeWidth={strokeWidth} />
+          <Rect x="16.5" y="5.5" width="2" height="2" fill={color} />
+          <Rect x="3" y="14" width="7" height="7" rx="1.5" stroke={color} strokeWidth={strokeWidth} />
+          <Rect x="5.5" y="16.5" width="2" height="2" fill={color} />
+          <Path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 19h2v2h-2zM19 14h2v2h-2z" fill={color} />
         </Svg>
       );
 

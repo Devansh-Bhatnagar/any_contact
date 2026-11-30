@@ -54,6 +54,8 @@ interface PhoneBookContextType {
   setSplashFinished: (finished: boolean) => void;
   refreshContacts: () => Promise<void>;
   loadDeviceContacts: (requestIfMissing?: boolean) => Promise<void>;
+  addContact: (contact: Omit<PhoneBookContact, 'id'>) => Promise<PhoneBookContact>;
+  updateContact: (id: string, updates: Partial<PhoneBookContact>) => void;
 }
 
 const PhoneBookContext = createContext<PhoneBookContextType | undefined>(undefined);
@@ -296,6 +298,21 @@ export const PhoneBookProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     []
   );
 
+  const addContact = useCallback(async (contactData: Omit<PhoneBookContact, 'id'>): Promise<PhoneBookContact> => {
+    const newContact: PhoneBookContact = {
+      ...contactData,
+      id: `scanned-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
+    };
+    setContacts((prev) => [newContact, ...prev.filter((c) => c.id !== newContact.id)]);
+    return newContact;
+  }, []);
+
+  const updateContact = useCallback((id: string, updates: Partial<PhoneBookContact>) => {
+    setContacts((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, ...updates } : c))
+    );
+  }, []);
+
   // Dynamic list of all blocked contacts (device contacts, businesses, and chat contacts),
   // enriched with live device contact info when present
   const blockedContacts = useMemo(() => {
@@ -334,6 +351,8 @@ export const PhoneBookProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setSplashFinished,
       refreshContacts,
       loadDeviceContacts,
+      addContact,
+      updateContact,
     }),
     [
       contacts,
@@ -362,6 +381,8 @@ export const PhoneBookProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       isSplashFinished,
       refreshContacts,
       loadDeviceContacts,
+      addContact,
+      updateContact,
     ]
   );
 
