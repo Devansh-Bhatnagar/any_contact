@@ -12,6 +12,7 @@ const env_1 = require("./config/env");
 const upload_1 = require("./middleware/upload");
 const error_1 = require("./middleware/error");
 const routes_1 = __importDefault(require("./routes"));
+const v1_1 = __importDefault(require("./v1"));
 exports.app = (0, express_1.default)();
 // Security: Hide server technology header
 exports.app.disable("x-powered-by");
@@ -55,5 +56,6 @@ exports.app.use(express_1.default.urlencoded({ extended: true, limit: "2mb" }));
 exports.app.use("/uploads", express_1.default.static(upload_1.UPLOADS_DIR));
 exports.app.get("/health", (_req, res) => res.json({ status: "ok" }));
 exports.app.use("/api", routes_1.default);
+exports.app.use("/api/v1", v1_1.default);
 exports.app.use(error_1.notFoundHandler);
 exports.app.use(error_1.errorHandler);

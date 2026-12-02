@@ -702,8 +702,8 @@ export const ContactsScreen: React.FC = () => {
                 borderColor: user?.avatarUrl
                   ? '#1877F2'
                   : isDark
-                  ? '#3A3B3C'
-                  : '#BFDBFE',
+                    ? '#3A3B3C'
+                    : '#BFDBFE',
               },
             ]}
             onPress={() => setShowProfileModal(true)}

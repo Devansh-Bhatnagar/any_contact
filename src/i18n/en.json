@@ -1,0 +1,47 @@
+{
+  "appTitle": "Scan Contacts",
+  "subtitle": "Anyone can save a contact, even without reading or typing",
+  "methods": {
+    "camera": "Camera Scan",
+    "cameraDesc": "Scan a visiting card or shop board",
+    "voice": "Voice",
+    "voiceDesc": "Say \"Ramu, number 98...\"",
+    "gallery": "Gallery Photo",
+    "galleryDesc": "Pick an existing card photo",
+    "import": "VCF / Excel Import",
+    "importDesc": "Import .vcf, .xlsx, .csv files",
+    "qr": "Scan QR Code",
+    "qrDesc": "vCard, MECARD, or tel QR",
+    "links": "Message / Link / Paste",
+    "linksDesc": "Paste SMS, WhatsApp, or social URL",
+    "nfc": "NFC / Location",
+    "nfcDesc": "Tap phone NFC or save shop GPS pin"
+  },
+  "namePrompt": {
+    "title": "Only a Number Found",
+    "subtitle": "Add a name or photo so you can recognize this contact later",
+    "typeBtn": "Type Name",
+    "speakBtn": "Speak Name",
+    "photoBtn": "Add Photo",
+    "requiredRule": "Add a name or a photo before saving."
+  },
+  "permissions": {
+    "contactsTitle": "Read Your Phone Contacts?",
+    "contactsBody": "Scan Contacts would like to read existing contacts on your phone so you can view them together without duplicates. Your contacts are never shared with anyone without your permission.",
+    "allowBtn": "Allow Contacts",
+    "laterBtn": "Not Now (Allow Later in Settings)"
+  },
+  "ocr": {
+    "blurryTip": "Image looks blurry. Hold steady and try again, or use voice/typing.",
+    "darkTip": "Too dark. Turn on Flash or move to brighter light.",
+    "teluguPromptTitle": "Download Telugu Reading Pack?",
+    "teluguPromptBody": "Telugu text detected on this card. Download the free offline Telugu pack (~2.5 MB)? Wi-Fi recommended.",
+    "cloudPromptTitle": "Try Free Cloud Scan?",
+    "cloudPromptBody": "On-device scan could not read details clearly. Use a free monthly cloud scan? (Card photo is not stored on servers.)"
+  },
+  "sync": {
+    "backupBanner": "Local changes unsynced for 7+ days. Connect & sign in to back up.",
+    "synced": "Synced",
+    "pending": "Pending sync"
+  }
+}

@@ -1,6 +1,6 @@
-import React from 'react';
-import { View, StyleSheet, Platform } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import React, { useEffect, useRef } from 'react';
+import { View, StyleSheet, Platform, Alert } from 'react-native';
+import { NavigationContainer, NavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,12 +14,28 @@ import { DialerScreen } from '../screens/DialerScreen';
 import { BusinessDetailsScreen } from '../screens/BusinessDetailsScreen';
 import { BlockedContactsScreen } from '../screens/BlockedContactsScreen';
 import { DigitalAutomationScreen } from '../screens/DigitalAutomationScreen';
+import { ScanContactsHubScreen } from '../screens/ScanContactsHubScreen';
+import { ReviewScannedContactScreen } from '../screens/ReviewScannedContactScreen';
+import { ScanContactDetailScreen } from '../screens/ScanContactDetailScreen';
+import { ContactQRViewScreen } from '../screens/ContactQRViewScreen';
+import { ImportContactsScreen } from '../screens/ImportContactsScreen';
+import { CloudBackupSyncScreen } from '../screens/CloudBackupSyncScreen';
 import { LoginScreen } from '../screens/LoginScreen';
 import { SignupScreen } from '../screens/SignupScreen';
 import { useAuth } from '../store/AuthContext';
 import { useTheme } from '../hooks/useTheme';
 import { Icon } from '../components/common/Icon';
 import { typography } from '../theme/typography';
+import {
+  getInitialIntakePayload,
+  IntakePayload,
+  subscribeToIntakePayloads,
+} from '../features/capture/intake';
+import { executeFreeOcrPipeline } from '../features/ocr/ocrRouter';
+import { parseContactInput } from '../features/parser/contactParser';
+import { parseVCards } from '../features/parser/vcard';
+import { parseExcelWorkbook } from '../features/parser/excel';
+import { ScannedContactsRepository } from '../features/contacts/repository';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
@@ -89,6 +105,33 @@ const MainTabs: React.FC = () => {
         }}
       />
       <Tab.Screen
+        name="ScanCenter"
+        component={ScanContactsHubScreen}
+        options={{
+          tabBarLabel: 'Scan',
+          tabBarIcon: ({ focused }) => (
+            <View
+              style={[
+                styles.centerDialerWrap,
+                {
+                  backgroundColor: focused ? '#0F766E' : '#14B8A6',
+                  borderColor: colors.surface,
+                  shadowColor: '#0F766E',
+                },
+                focused && styles.centerDialerFocused,
+              ]}
+            >
+              <Icon
+                name="scan"
+                size={24}
+                color="#FFFFFF"
+                strokeWidth={2.5}
+              />
+            </View>
+          ),
+        }}
+      />
+      <Tab.Screen
         name="Dashboard"
         component={DashboardScreen}
         options={{
@@ -129,15 +172,82 @@ const MainTabs: React.FC = () => {
 export const AppNavigator: React.FC = () => {
   const { colors, isDark } = useTheme();
   const { isAuthenticated, isGuest, isLoading } = useAuth();
+  const navRef = useRef<NavigationContainerRef<RootStackParamList>>(null);
+
+  const isUserAuthenticated = isAuthenticated || isGuest;
+
+  useEffect(() => {
+    if (!isUserAuthenticated) return;
+
+    const routeIntakePayload = async (payload: IntakePayload) => {
+      try {
+        if (payload.kind === 'image' && payload.uri) {
+          const outcome = await executeFreeOcrPipeline(payload.uri, 'share');
+          navRef.current?.navigate('ReviewScannedContact', {
+            draft: outcome.draft,
+            scannedImageUri: payload.uri,
+          });
+          return;
+        }
+        if (payload.kind === 'file') {
+          const name = (payload.name || '').toLowerCase();
+          if (name.endsWith('.vcf') || payload.mimeType?.includes('vcard')) {
+            const parsed = parseVCards(payload.text || '');
+            if (parsed.length === 1) {
+              navRef.current?.navigate('ReviewScannedContact', {
+                draft: { ...parsed[0], source: 'file' },
+              });
+            } else if (parsed.length > 1) {
+              const summary = await ScannedContactsRepository.bulkImport(parsed);
+              Alert.alert(
+                'VCF Imported',
+                `Created ${summary.created}, merged ${summary.merged}, skipped ${summary.skipped}.`
+              );
+              navRef.current?.navigate('ScanContactsHub');
+            }
+            return;
+          }
+          const isCsv = name.endsWith('.csv') && !!payload.text;
+          const sheet = parseExcelWorkbook(
+            isCsv ? payload.text! : payload.base64 || '',
+            !isCsv
+          );
+          navRef.current?.navigate('ImportContacts', { excelSheet: sheet });
+          return;
+        }
+        if (payload.kind === 'nfc' && payload.text) {
+          const draft = parseContactInput(payload.text, 'nfc');
+          navRef.current?.navigate('ReviewScannedContact', { draft });
+          return;
+        }
+        if (payload.kind === 'link' && payload.url) {
+          const draft = parseContactInput(payload.url, 'link');
+          navRef.current?.navigate('ReviewScannedContact', { draft });
+          return;
+        }
+        if (payload.kind === 'text' && payload.text) {
+          const draft = parseContactInput(payload.text, 'share');
+          navRef.current?.navigate('ReviewScannedContact', { draft });
+        }
+      } catch {
+        // Silent fallback
+      }
+    };
+
+    getInitialIntakePayload().then((p) => {
+      if (p) routeIntakePayload(p);
+    });
+    const unsub = subscribeToIntakePayloads(routeIntakePayload);
+    return unsub;
+  }, [isUserAuthenticated]);
 
   if (isLoading) {
     return <View style={{ flex: 1, backgroundColor: colors.background }} />;
   }
 
-  const isUserAuthenticated = isAuthenticated || isGuest;
-
   return (
     <NavigationContainer
+      ref={navRef}
       theme={{
         dark: isDark,
         colors: {
@@ -190,6 +300,36 @@ export const AppNavigator: React.FC = () => {
               options={{
                 animation: 'slide_from_right',
               }}
+            />
+            <Stack.Screen
+              name="ScanContactsHub"
+              component={ScanContactsHubScreen}
+              options={{ animation: 'slide_from_right' }}
+            />
+            <Stack.Screen
+              name="ReviewScannedContact"
+              component={ReviewScannedContactScreen}
+              options={{ animation: 'slide_from_right' }}
+            />
+            <Stack.Screen
+              name="ScanContactDetail"
+              component={ScanContactDetailScreen}
+              options={{ animation: 'slide_from_right' }}
+            />
+            <Stack.Screen
+              name="ContactQRView"
+              component={ContactQRViewScreen}
+              options={{ animation: 'slide_from_right' }}
+            />
+            <Stack.Screen
+              name="ImportContacts"
+              component={ImportContactsScreen}
+              options={{ animation: 'slide_from_right' }}
+            />
+            <Stack.Screen
+              name="CloudBackupSync"
+              component={CloudBackupSyncScreen}
+              options={{ animation: 'slide_from_right' }}
             />
           </>
         )}

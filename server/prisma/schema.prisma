@@ -58,7 +58,9 @@ model User {
   area                String?
   pincode             String?
   role                UserRole       @default(BUSINESS_OWNER)
+  language            String         @default("te")
   suspended           Boolean        @default(false)
+  deletedAt           DateTime?
   refreshToken        String?
   resetToken          String?
   resetTokenExpiresAt DateTime?
@@ -75,6 +77,8 @@ model User {
   customerChats       BusinessChatConversation[]
   notificationPref    CustomerNotificationPreference?
   maskedCalls         MaskedCallSession[]
+  scannedContacts     ScannedContact[]
+  deviceRefreshTokens DeviceRefreshToken[]
 }
 
 model Business {
@@ -493,4 +497,80 @@ model CategoryQuickReply {
   createdAt    DateTime @default(now())
 
   @@index([category])
+}
+
+model ScannedContact {
+  id          String   @id
+  owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  ownerId     String
+  name        String?
+  nameSource  String   @default("typed")
+  type        String   @default("business")
+  phones      Json
+  emails      Json?
+  company     String?
+  designation String?
+  address     Json?
+  links       Json?
+  tags        Json?
+  photoUrl    String?
+  source      String   @default("manual")
+  ocrEngine   String?
+  notes       String?
+  version     Int      @default(1)
+  deleted     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([ownerId, updatedAt])
+}
+
+model OcrQuota {
+  id        String   @id @default(uuid())
+  provider  String
+  month     String
+  used      Int      @default(0)
+  limit     Int
+  blocked   Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+
+  @@unique([provider, month])
+}
+
+model OtpChallenge {
+  id             String    @id @default(uuid())
+  phone          String    @unique
+  codeHash       String
+  sendCount      Int       @default(1)
+  windowStart    DateTime  @default(now())
+  failedAttempts Int       @default(0)
+  lockedUntil    DateTime?
+  expiresAt      DateTime
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
+
+model DeviceRefreshToken {
+  id        String   @id @default(uuid())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  tokenHash String   @unique
+  deviceId  String
+  expiresAt DateTime
+  revoked   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, deviceId])
+}
+
+model OcrScanLog {
+  id         String   @id @default(uuid())
+  ownerId    String?
+  engine     String
+  success    Boolean  @default(true)
+  durationMs Int?
+  scripts    String?
+  createdAt  DateTime @default(now())
+
+  @@index([engine, createdAt])
 }

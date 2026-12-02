@@ -1,0 +1,359 @@
+import React, { useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+  Alert,
+  Platform,
+  StatusBar,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
+import { Icon } from '../components/common/Icon';
+import {
+  clearSyncSession,
+  deleteSyncAccount,
+  getStoredSyncSession,
+  sendOtp,
+  SyncUser,
+  verifyOtp,
+} from '../features/sync/api';
+import { runSyncNow } from '../features/sync/syncEngine';
+import {
+  downloadTeluguPack,
+  isOnWifi,
+  isTeluguPackDownloaded,
+} from '../features/ocr/tesseract';
+import { normalizeToE164 } from '../features/parser/phoneUtils';
+import { LocalDb } from '../db/localDb';
+
+export const CloudBackupSyncScreen: React.FC = () => {
+  const navigation = useNavigation<any>();
+  const insets = useSafeAreaInsets();
+  const topPadding = Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 16);
+
+  const [user, setUser] = useState<SyncUser | null>(null);
+  const [phone, setPhone] = useState('');
+  const [otp, setOtp] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [teluguReady, setTeluguReady] = useState(false);
+  const [downloadPct, setDownloadPct] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const loadState = async () => {
+    const [session, pending, tel] = await Promise.all([
+      getStoredSyncSession(),
+      LocalDb.getPendingSyncContacts(200),
+      isTeluguPackDownloaded(),
+    ]);
+    setUser(session.user);
+    setPendingCount(pending.length);
+    setTeluguReady(tel);
+  };
+
+  useEffect(() => {
+    loadState();
+  }, []);
+
+  const handleSendOtp = async () => {
+    const e164 = normalizeToE164(phone);
+    if (!e164) {
+      Alert.alert('Invalid Phone', 'Enter a valid 10-digit or +91 phone number.');
+      return;
+    }
+    try {
+      setBusy(true);
+      await sendOtp(e164);
+      setOtpSent(true);
+      Alert.alert('OTP Sent', `Enter the 6-digit OTP sent to ${e164}.`);
+    } catch (err: any) {
+      Alert.alert('OTP Error', err?.message || 'Could not send OTP.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    const e164 = normalizeToE164(phone);
+    if (!e164 || otp.trim().length !== 6) {
+      Alert.alert('Invalid OTP', 'Enter the 6-digit OTP code.');
+      return;
+    }
+    try {
+      setBusy(true);
+      const res = await verifyOtp(e164, otp.trim());
+      setUser(res.user);
+      setOtpSent(false);
+      setOtp('');
+      const syncRes = await runSyncNow();
+      await loadState();
+      Alert.alert(
+        'Backup Connected',
+        `Synced ${syncRes.pushed} uploaded, ${syncRes.pulled} restored from cloud.`
+      );
+    } catch (err: any) {
+      Alert.alert('Verify Error', err?.message || 'OTP verification failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSyncNow = async () => {
+    try {
+      setBusy(true);
+      const res = await runSyncNow();
+      await loadState();
+      if (res.status === 'synced') {
+        Alert.alert(
+          'Sync Complete',
+          `Uploaded ${res.pushed} • Downloaded ${res.pulled} • Conflicts resolved ${res.conflictsResolved}`
+        );
+      } else if (res.status === 'unauthenticated') {
+        Alert.alert('Sign In Required', 'Verify your phone number with OTP to back up.');
+      } else {
+        Alert.alert('Offline', 'No connection. Changes stay safely queued on your phone.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDownloadTeluguPack = async () => {
+    const wifi = await isOnWifi();
+    const startDownload = async () => {
+      try {
+        setDownloadPct(0);
+        await downloadTeluguPack((pct) => setDownloadPct(pct));
+        setTeluguReady(true);
+        setDownloadPct(null);
+        Alert.alert('Ready', 'Telugu offline reading pack downloaded (~2.5 MB).');
+      } catch (err: any) {
+        setDownloadPct(null);
+        Alert.alert('Download Failed', err?.message || 'Could not download Telugu pack.');
+      }
+    };
+
+    if (!wifi) {
+      Alert.alert(
+        'Not on Wi-Fi',
+        'Download Telugu reading pack (~2.5 MB) using mobile data?',
+        [
+          { text: 'Wait for Wi-Fi', style: 'cancel' },
+          { text: 'Download Now', onPress: startDownload },
+        ]
+      );
+    } else {
+      startDownload();
+    }
+  };
+
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      'Delete My Account',
+      'Your cloud backup will be soft-deleted immediately and permanently purged within 30 days. Local contacts remain unless cleared.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete Account',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteSyncAccount();
+              setUser(null);
+              Alert.alert('Scheduled for Deletion', 'Account scheduled for purge within 30 days.');
+            } catch (err: any) {
+              Alert.alert('Error', err?.message || 'Failed to delete account.');
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  return (
+    <View style={styles.container}>
+      <View style={[styles.header, { paddingTop: topPadding + 8 }]}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={{ padding: 6 }}>
+          <Icon name="arrow-left" size={22} color="#0F172A" />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Cloud Backup, Sync & OCR Packs</Text>
+        <View style={{ width: 34 }} />
+      </View>
+
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Cloud Backup & Restore (OTP Login)</Text>
+          {user ? (
+            <>
+              <Text style={styles.signedInText}>Signed in as {user.phone}</Text>
+              <Text style={styles.metaText}>
+                Pending local changes: {pendingCount}
+              </Text>
+              <TouchableOpacity
+                style={styles.primaryBtn}
+                onPress={handleSyncNow}
+                disabled={busy}
+              >
+                <Text style={styles.primaryBtnText}>
+                  {busy ? 'Syncing...' : 'Sync & Restore Now'}
+                </Text>
+              </TouchableOpacity>
+              <View style={styles.rowBtns}>
+                <TouchableOpacity
+                  style={styles.secBtn}
+                  onPress={async () => {
+                    await clearSyncSession();
+                    setUser(null);
+                  }}
+                >
+                  <Text style={styles.secBtnText}>Log Out</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.dangerBtn} onPress={handleDeleteAccount}>
+                  <Text style={styles.dangerText}>Delete My Account</Text>
+                </TouchableOpacity>
+              </View>
+            </>
+          ) : (
+            <>
+              <Text style={styles.metaText}>
+                Log in with your phone number & OTP to back up contacts across phones. Pending items: {pendingCount}
+              </Text>
+              <TextInput
+                style={styles.input}
+                value={phone}
+                onChangeText={setPhone}
+                keyboardType="phone-pad"
+                placeholder="+91 98480 12345"
+                placeholderTextColor="#94A3B8"
+              />
+              {otpSent ? (
+                <TextInput
+                  style={styles.input}
+                  value={otp}
+                  onChangeText={setOtp}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  placeholder="Enter 6-digit OTP"
+                  placeholderTextColor="#94A3B8"
+                />
+              ) : null}
+              <TouchableOpacity
+                style={styles.primaryBtn}
+                onPress={otpSent ? handleVerifyOtp : handleSendOtp}
+                disabled={busy}
+              >
+                <Text style={styles.primaryBtnText}>
+                  {busy ? 'Please wait...' : otpSent ? 'Verify OTP & Sync' : 'Send OTP'}
+                </Text>
+              </TouchableOpacity>
+            </>
+          )}
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Free On-Device OCR Packs</Text>
+          <Text style={styles.metaText}>
+            Google ML Kit (English & Devanagari) is built in and free forever. Telugu script uses optional offline Tesseract data (~2.5 MB).
+          </Text>
+          <View style={styles.packRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.packTitle}>Telugu Reading Pack (tel)</Text>
+              <Text style={styles.metaText}>
+                {teluguReady
+                  ? 'Downloaded & ready offline'
+                  : downloadPct !== null
+                  ? `Downloading... ${downloadPct}%`
+                  : 'Not downloaded yet'}
+              </Text>
+            </View>
+            {!teluguReady ? (
+              <TouchableOpacity
+                style={styles.smallBtn}
+                onPress={handleDownloadTeluguPack}
+                disabled={downloadPct !== null}
+              >
+                <Text style={styles.smallBtnText}>Download</Text>
+              </TouchableOpacity>
+            ) : (
+              <Icon name="check-circle" size={22} color="#059669" />
+            )}
+          </View>
+        </View>
+      </ScrollView>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#F8FAFC' },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingBottom: 12,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  headerTitle: { fontSize: 16.5, fontWeight: '800', color: '#0F172A' },
+  scrollContent: { padding: 16, gap: 14 },
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 16,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  cardTitle: { fontSize: 15.5, fontWeight: '800', color: '#0F172A' },
+  signedInText: { fontSize: 15, fontWeight: '700', color: '#0F766E' },
+  metaText: { fontSize: 13, color: '#64748B', lineHeight: 18 },
+  input: {
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    fontSize: 15,
+    color: '#0F172A',
+    backgroundColor: '#F8FAFC',
+  },
+  primaryBtn: {
+    backgroundColor: '#0F766E',
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: 'center',
+  },
+  primaryBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  rowBtns: { flexDirection: 'row', gap: 10 },
+  secBtn: {
+    flex: 1,
+    backgroundColor: '#F1F5F9',
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  secBtnText: { color: '#334155', fontWeight: '700', fontSize: 13.5 },
+  dangerBtn: {
+    flex: 1,
+    backgroundColor: '#FEF2F2',
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  dangerText: { color: '#DC2626', fontWeight: '700', fontSize: 13.5 },
+  packRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  packTitle: { fontSize: 14.5, fontWeight: '700', color: '#0F172A' },
+  smallBtn: {
+    backgroundColor: '#0F766E',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  smallBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
+});

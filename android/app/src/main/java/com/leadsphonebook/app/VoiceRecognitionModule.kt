@@ -53,6 +53,11 @@ class VoiceRecognitionModule(private val reactContext: ReactApplicationContext) 
 
     @ReactMethod
     fun startSpeechRecognition(prompt: String?, promise: Promise) {
+        startSpeechRecognitionWithLocale(prompt, null, promise)
+    }
+
+    @ReactMethod
+    fun startSpeechRecognitionWithLocale(prompt: String?, localeTag: String?, promise: Promise) {
         val currentActivity = reactContext.currentActivity
         if (currentActivity == null) {
             promise.reject("E_NO_ACTIVITY", "Current activity is null")
@@ -60,12 +65,14 @@ class VoiceRecognitionModule(private val reactContext: ReactApplicationContext) 
         }
 
         try {
+            val lang = if (!localeTag.isNullOrBlank()) localeTag else Locale.getDefault().toLanguageTag()
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang)
                 putExtra(
                     RecognizerIntent.EXTRA_PROMPT,
                     if (!prompt.isNullOrEmpty()) prompt else "Say 'Call Aarav Sharma' or contact name"

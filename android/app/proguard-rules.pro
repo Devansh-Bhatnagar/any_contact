@@ -30,3 +30,10 @@
 
 # React Native Screens
 -keep class com.swmansion.rnscreens.** { *; }
+
+# ML Kit & Tesseract OCR
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**
+-keep class com.googlecode.tesseract.android.** { *; }
+-dontwarn com.googlecode.tesseract.android.**
+-keep class com.leadsphonebook.app.** { *; }

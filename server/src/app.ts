@@ -6,6 +6,7 @@ import { env } from "./config/env";
 import { UPLOADS_DIR } from "./middleware/upload";
 import { errorHandler, notFoundHandler } from "./middleware/error";
 import routes from "./routes";
+import v1Routes from "./v1";
 
 export const app = express();
 
@@ -65,6 +66,7 @@ app.use("/uploads", express.static(UPLOADS_DIR));
 app.get("/health", (_req, res) => res.json({ status: "ok" }));
 
 app.use("/api", routes);
+app.use("/api/v1", v1Routes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

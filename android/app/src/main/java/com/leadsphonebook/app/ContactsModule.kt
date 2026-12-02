@@ -1,5 +1,6 @@
 package com.leadsphonebook.app
 
+import android.content.ContentProviderOperation
 import android.content.ContentResolver
 import android.content.pm.PackageManager
 import android.database.Cursor
@@ -10,6 +11,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableArray
 import com.facebook.react.bridge.WritableMap
 
@@ -179,6 +181,111 @@ class ContactsModule(private val reactContext: ReactApplicationContext) :
                 promise.resolve(resultArray)
             } catch (e: Exception) {
                 promise.reject("E_CONTACTS_ERROR", e.message ?: "Failed to fetch contacts", e)
+            }
+        }.start()
+    }
+
+    @ReactMethod
+    fun writeContactToPhone(contact: ReadableMap, promise: Promise) {
+        Thread {
+            try {
+                if (ContextCompat.checkSelfPermission(
+                        reactContext,
+                        android.Manifest.permission.WRITE_CONTACTS
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    promise.reject("PERMISSION_DENIED", "WRITE_CONTACTS permission not granted")
+                    return@Thread
+                }
+
+                val ops = ArrayList<ContentProviderOperation>()
+                ops.add(
+                    ContentProviderOperation.newInsert(ContactsContract.RawContacts.CONTENT_URI)
+                        .withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, null)
+                        .withValue(ContactsContract.RawContacts.ACCOUNT_NAME, null)
+                        .build()
+                )
+
+                val displayName = if (contact.hasKey("name")) contact.getString("name") else null
+                if (!displayName.isNullOrBlank()) {
+                    ops.add(
+                        ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                            .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
+                            .withValue(
+                                ContactsContract.Data.MIMETYPE,
+                                ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE
+                            )
+                            .withValue(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, displayName)
+                            .build()
+                    )
+                }
+
+                if (contact.hasKey("phones")) {
+                    val phones = contact.getArray("phones")
+                    if (phones != null) {
+                        for (i in 0 until phones.size()) {
+                            val pMap = phones.getMap(i) ?: continue
+                            val num = pMap.getString("number") ?: continue
+                            val label = pMap.getString("label") ?: "mobile"
+                            val typeInt = when (label.lowercase()) {
+                                "work" -> ContactsContract.CommonDataKinds.Phone.TYPE_WORK
+                                "home" -> ContactsContract.CommonDataKinds.Phone.TYPE_HOME
+                                "other" -> ContactsContract.CommonDataKinds.Phone.TYPE_OTHER
+                                else -> ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE
+                            }
+                            ops.add(
+                                ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                                    .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
+                                    .withValue(
+                                        ContactsContract.Data.MIMETYPE,
+                                        ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE
+                                    )
+                                    .withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, num)
+                                    .withValue(ContactsContract.CommonDataKinds.Phone.TYPE, typeInt)
+                                    .build()
+                            )
+                        }
+                    }
+                }
+
+                val email = if (contact.hasKey("email")) contact.getString("email") else null
+                if (!email.isNullOrBlank()) {
+                    ops.add(
+                        ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                            .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
+                            .withValue(
+                                ContactsContract.Data.MIMETYPE,
+                                ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE
+                            )
+                            .withValue(ContactsContract.CommonDataKinds.Email.DATA, email)
+                            .withValue(
+                                ContactsContract.CommonDataKinds.Email.TYPE,
+                                ContactsContract.CommonDataKinds.Email.TYPE_WORK
+                            )
+                            .build()
+                    )
+                }
+
+                val company = if (contact.hasKey("company")) contact.getString("company") else null
+                val title = if (contact.hasKey("designation")) contact.getString("designation") else null
+                if (!company.isNullOrBlank() || !title.isNullOrBlank()) {
+                    ops.add(
+                        ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                            .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
+                            .withValue(
+                                ContactsContract.Data.MIMETYPE,
+                                ContactsContract.CommonDataKinds.Organization.CONTENT_ITEM_TYPE
+                            )
+                            .withValue(ContactsContract.CommonDataKinds.Organization.COMPANY, company ?: "")
+                            .withValue(ContactsContract.CommonDataKinds.Organization.TITLE, title ?: "")
+                            .build()
+                    )
+                }
+
+                reactContext.contentResolver.applyBatch(ContactsContract.AUTHORITY, ops)
+                promise.resolve(true)
+            } catch (e: Exception) {
+                promise.reject("WRITE_CONTACT_ERROR", e.message, e)
             }
         }.start()
     }
