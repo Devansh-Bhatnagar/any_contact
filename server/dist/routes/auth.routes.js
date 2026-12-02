@@ -40,6 +40,7 @@ const asyncHandler_1 = require("../utils/asyncHandler");
 const router = (0, express_1.Router)();
 router.post("/register", (0, asyncHandler_1.asyncHandler)(auth.register));
 router.post("/login", (0, asyncHandler_1.asyncHandler)(auth.login));
+router.post("/google", (0, asyncHandler_1.asyncHandler)(auth.googleLogin));
 router.post("/refresh", (0, asyncHandler_1.asyncHandler)(auth.refresh));
 router.post("/logout", auth_1.requireAuth, (0, asyncHandler_1.asyncHandler)(auth.logout));
 router.get("/me", auth_1.requireAuth, (0, asyncHandler_1.asyncHandler)(auth.me));

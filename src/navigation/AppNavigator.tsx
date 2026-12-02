@@ -15,7 +15,6 @@ import { BusinessDetailsScreen } from '../screens/BusinessDetailsScreen';
 import { BlockedContactsScreen } from '../screens/BlockedContactsScreen';
 import { DigitalAutomationScreen } from '../screens/DigitalAutomationScreen';
 import { LoginScreen } from '../screens/LoginScreen';
-import { SignupScreen } from '../screens/SignupScreen';
 import { useAuth } from '../store/AuthContext';
 import { useTheme } from '../hooks/useTheme';
 import { Icon } from '../components/common/Icon';
@@ -163,10 +162,7 @@ export const AppNavigator: React.FC = () => {
         }}
       >
         {!isUserAuthenticated ? (
-          <>
-            <Stack.Screen name="Login" component={LoginScreen} />
-            <Stack.Screen name="Signup" component={SignupScreen} />
-          </>
+          <Stack.Screen name="Login" component={LoginScreen} />
         ) : (
           <>
             <Stack.Screen name="MainTabs" component={MainTabs} />

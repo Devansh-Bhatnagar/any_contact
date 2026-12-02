@@ -521,7 +521,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 { color: isAuthenticated ? '#EF4444' : colors.primary },
               ]}
             >
-              {isAuthenticated ? 'Log Out' : 'Sign In / Create Account'}
+              {isAuthenticated ? 'Log Out' : 'Sign In with Google'}
             </Text>
           </TouchableOpacity>
         </ScrollView>

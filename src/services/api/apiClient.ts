@@ -151,6 +151,7 @@ class ApiClient {
     const isAuthMutation =
       endpoint === API_ENDPOINTS.AUTH_LOGIN ||
       endpoint === API_ENDPOINTS.AUTH_REGISTER ||
+      endpoint === API_ENDPOINTS.AUTH_GOOGLE ||
       endpoint === API_ENDPOINTS.AUTH_REFRESH;
 
     const runWithFailover = async (): Promise<T> => {
@@ -348,6 +349,18 @@ class ApiClient {
     return this.post<BackendAuthResponse>(
       API_ENDPOINTS.AUTH_REGISTER,
       payload,
+      options
+    );
+  }
+
+  async googleLogin(
+    idToken: string,
+    role?: 'CUSTOMER' | 'BUSINESS_OWNER',
+    options?: ApiRequestOptions
+  ): Promise<BackendAuthResponse> {
+    return this.post<BackendAuthResponse>(
+      API_ENDPOINTS.AUTH_GOOGLE,
+      role ? { idToken, role } : { idToken },
       options
     );
   }

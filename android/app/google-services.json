@@ -1,0 +1,55 @@
+{
+  "project_info": {
+    "project_number": "184795934928",
+    "project_id": "leadsphonebook-b9860",
+    "storage_bucket": "leadsphonebook-b9860.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:184795934928:android:a17b1df6c06f9309862ed5",
+        "android_client_info": {
+          "package_name": "com.leadsphonebook.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "184795934928-02pajf66k19ls2qalnnhflkbkqh51uas.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.leadsphonebook.app",
+            "certificate_hash": "10d64ca1abcb975a7e0fed58c861343be8e59ff8"
+          }
+        },
+        {
+          "client_id": "184795934928-omhn0mcnbcjr6oirck8pr84kk6gi56on.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.leadsphonebook.app",
+            "certificate_hash": "5e8f16062ea3cd2c4a0d547876baa6f38cabf625"
+          }
+        },
+        {
+          "client_id": "184795934928-vk8pbqvqvjo0hrbbh9406hpnn3jbpp5f.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBUaUlyi9YWylCTcN3GyKAEwP-06rWc77k"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "184795934928-vk8pbqvqvjo0hrbbh9406hpnn3jbpp5f.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -122,7 +122,7 @@ export const SettingsScreen: React.FC = () => {
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.settingLabel, { color: colors.text }]}>Guest Mode</Text>
                   <Text style={[styles.settingDesc, { color: colors.textTertiary }]}>
-                    Sign in or register to sync your account
+                    Sign in with Google to sync your account
                   </Text>
                 </View>
               </View>
@@ -132,7 +132,7 @@ export const SettingsScreen: React.FC = () => {
                 onPress={() => logout()}
                 activeOpacity={0.8}
               >
-                <Text style={styles.signInButtonText}>Sign In / Register</Text>
+                <Text style={styles.signInButtonText}>Sign In with Google</Text>
               </TouchableOpacity>
             </View>
           )}

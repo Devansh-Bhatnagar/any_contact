@@ -6,13 +6,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   isGuest: boolean;
-  login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  register: (
-    name: string,
-    email: string,
-    password: string,
-    phone?: string
-  ) => Promise<{ success: boolean; error?: string }>;
+  loginWithGoogle: () => Promise<{ success: boolean; cancelled?: boolean; error?: string }>;
   logout: () => Promise<void>;
   skipAuth: () => void;
   updateProfile: (updates: Partial<AuthUser>) => Promise<void>;
@@ -49,41 +43,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
+  const loginWithGoogle = useCallback(async () => {
+    console.log('[GoogleAuth][AuthContext] Starting loginWithGoogle');
     try {
-      const { user: loggedInUser } = await AuthService.login({ email, password });
-      setUser(loggedInUser);
+      const result = await AuthService.loginWithGoogle();
+      if (result.cancelled) {
+        console.log('[GoogleAuth][AuthContext] Flow cancelled by user');
+        return { success: false, cancelled: true };
+      }
+      console.log('[GoogleAuth][AuthContext] Signed in user:', {
+        id: result.user.id,
+        email: result.user.email,
+        role: result.user.role,
+      });
+      setUser(result.user);
       setIsGuest(false);
       return { success: true };
     } catch (err: any) {
+      console.error('[GoogleAuth][AuthContext] loginWithGoogle error:', {
+        code: err?.code,
+        status: err?.status,
+        message: err?.message,
+        data: err?.data,
+      });
       return {
         success: false,
-        error: err?.message || 'Login failed. Please check your credentials.',
+        error: err?.message || 'Google Sign-In failed. Please try again.',
       };
     }
   }, []);
-
-  const register = useCallback(
-    async (name: string, email: string, password: string, phone?: string) => {
-      try {
-        const { user: registeredUser } = await AuthService.register({
-          name,
-          email,
-          password,
-          phone,
-        });
-        setUser(registeredUser);
-        setIsGuest(false);
-        return { success: true };
-      } catch (err: any) {
-        return {
-          success: false,
-          error: err?.message || 'Registration failed. Please try again.',
-        };
-      }
-    },
-    []
-  );
 
   const logout = useCallback(async () => {
     try {
@@ -118,8 +106,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     isAuthenticated: !!user && user.role !== 'GUEST',
     isLoading,
     isGuest,
-    login,
-    register,
+    loginWithGoogle,
     logout,
     skipAuth,
     updateProfile,
@@ -135,4 +122,3 @@ export const useAuth = (): AuthContextType => {
   }
   return context;
 };
-

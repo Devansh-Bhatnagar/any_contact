@@ -41,4 +41,8 @@ exports.env = {
     corsOrigins: process.env.CORS_ORIGIN
         ? process.env.CORS_ORIGIN.split(",").map((origin) => origin.trim()).filter(Boolean)
         : DEFAULT_CORS_ORIGINS,
+    googleClientIds: (process.env.GOOGLE_CLIENT_IDS || process.env.GOOGLE_CLIENT_ID || "")
+        .split(",")
+        .map((id) => id.trim())
+        .filter(Boolean),
 };

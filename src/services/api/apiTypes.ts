@@ -101,6 +101,7 @@ export interface BackendAuthResponse {
     email: string;
     name: string;
     role: 'BUSINESS_OWNER' | 'ADMIN' | string;
+    avatarUrl?: string | null;
   };
   accessToken: string;
   refreshToken: string;

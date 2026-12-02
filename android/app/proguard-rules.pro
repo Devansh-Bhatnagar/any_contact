@@ -30,3 +30,9 @@
 
 # React Native Screens
 -keep class com.swmansion.rnscreens.** { *; }
+
+# Google Sign-In
+-keep class com.reactnativegooglesignin.** { *; }
+
+# React Native Firebase
+-keep class io.invertase.firebase.** { *; }

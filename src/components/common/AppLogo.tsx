@@ -6,7 +6,7 @@ interface AppLogoProps {
   showShadow?: boolean;
 }
 
-const APP_LOGO_IMAGE: ImageSourcePropType = require('../../assets/images/app-logo.png');
+const APP_LOGO_IMAGE: ImageSourcePropType = require('../../assets/images/final_logo.jpeg');
 
 export const AppLogo: React.FC<AppLogoProps> = ({
   size = 48,
@@ -33,7 +33,7 @@ export const AppLogo: React.FC<AppLogoProps> = ({
           height: size,
           borderRadius,
         }}
-        resizeMode="cover"
+        resizeMode="contain"
       />
     </View>
   );
@@ -44,6 +44,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
+    overflow: 'hidden',
   },
   shadow: {
     shadowColor: '#1E60F2',
