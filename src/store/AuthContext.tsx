@@ -44,28 +44,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const loginWithGoogle = useCallback(async () => {
-    console.log('[GoogleAuth][AuthContext] Starting loginWithGoogle');
     try {
       const result = await AuthService.loginWithGoogle();
       if (result.cancelled) {
-        console.log('[GoogleAuth][AuthContext] Flow cancelled by user');
         return { success: false, cancelled: true };
       }
-      console.log('[GoogleAuth][AuthContext] Signed in user:', {
-        id: result.user.id,
-        email: result.user.email,
-        role: result.user.role,
-      });
       setUser(result.user);
       setIsGuest(false);
       return { success: true };
     } catch (err: any) {
-      console.error('[GoogleAuth][AuthContext] loginWithGoogle error:', {
-        code: err?.code,
-        status: err?.status,
-        message: err?.message,
-        data: err?.data,
-      });
       return {
         success: false,
         error: err?.message || 'Google Sign-In failed. Please try again.',

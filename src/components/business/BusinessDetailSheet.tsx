@@ -213,7 +213,7 @@ export const BusinessDetailSheet: React.FC<BusinessDetailSheetProps> = ({
   };
 
   const handleInvite = () => {
-    const inviteMessage = `Hey ${business.name}! Connect with me on Leads Phone Book: https://anycontact.app/download`;
+    const inviteMessage = `Hey ${business.name}! Connect with me on Leads Phone Book: https://leadsphonebook.com`;
     LinkingService.sendMessage(business.phone, inviteMessage);
   };
 

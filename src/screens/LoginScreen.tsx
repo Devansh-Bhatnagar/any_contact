@@ -53,23 +53,15 @@ export const LoginScreen: React.FC = () => {
   );
 
   const handleGoogleLogin = async () => {
-    console.log('[GoogleAuth] Continue with Google button pressed');
     setErrorMessage(null);
     setLoading(true);
     try {
       const result = await loginWithGoogle();
-      console.log('[GoogleAuth] loginWithGoogle result:', result);
 
       if (!result.success && !result.cancelled) {
-        console.error('[GoogleAuth] Login failed:', result.error);
         setErrorMessage(result.error || 'Google Sign-In failed. Please try again.');
-      } else if (result.cancelled) {
-        console.log('[GoogleAuth] User cancelled Google Sign-In');
-      } else {
-        console.log('[GoogleAuth] Google Sign-In completed successfully');
       }
     } catch (err: any) {
-      console.error('[GoogleAuth] Unexpected error in handleGoogleLogin:', err);
       setErrorMessage(err?.message || 'Google Sign-In failed. Please try again.');
     } finally {
       setLoading(false);

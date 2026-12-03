@@ -67,7 +67,7 @@ export const ContactActionsModal: React.FC<ContactActionsModalProps> = ({
   };
 
   const handleInvite = () => {
-    const inviteMessage = `Hey ${contact.name}! I am using Leads Phone Book for smart calling and directory. Download the app to connect with me: https://anycontact.app/download`;
+    const inviteMessage = `Hey ${contact.name}! I am using Leads Phone Book for smart calling and directory. Download the app to connect with me: https://leadsphonebook.com`;
     LinkingService.sendMessage(contact.primaryPhone, inviteMessage);
   };
 

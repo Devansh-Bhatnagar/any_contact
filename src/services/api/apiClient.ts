@@ -2,7 +2,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   API_BASE_URL,
   API_ENDPOINTS,
-  API_FALLBACK_URL,
   API_ROOT_URL,
 } from './apiConfig';
 import {
@@ -30,7 +29,6 @@ const REQUEST_TIMEOUT_MS = 20000;
 
 export interface ApiRequestOptions extends RequestInit {
   timeoutMs?: number;
-  skipFallback?: boolean;
   skipAuthRefresh?: boolean;
   customBaseUrl?: string;
 }
@@ -43,7 +41,6 @@ export interface UploadFileInput {
 
 class ApiClient {
   private baseUrl: string = API_BASE_URL;
-  private fallbackUrl: string = API_FALLBACK_URL;
   private refreshPromise: Promise<boolean> | null = null;
 
   /**
@@ -55,7 +52,6 @@ class ApiClient {
   ): Promise<T> {
     const {
       timeoutMs = REQUEST_TIMEOUT_MS,
-      skipFallback = false,
       skipAuthRefresh = false,
       customBaseUrl,
       ...fetchOptions
@@ -64,7 +60,7 @@ class ApiClient {
     const token = await AsyncStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
     const isFormData =
       typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData;
-    const isRemoteToken = Boolean(token && !token.startsWith('local-session-'));
+    const isRemoteToken = Boolean(token);
 
     const headers: Record<string, string> = {
       ...(!isFormData ? { 'Content-Type': 'application/json' } : {}),
@@ -149,38 +145,13 @@ class ApiClient {
     };
 
     const isAuthMutation =
-      endpoint === API_ENDPOINTS.AUTH_LOGIN ||
-      endpoint === API_ENDPOINTS.AUTH_REGISTER ||
       endpoint === API_ENDPOINTS.AUTH_GOOGLE ||
       endpoint === API_ENDPOINTS.AUTH_REFRESH;
 
-    const runWithFailover = async (): Promise<T> => {
-      const targetBase = customBaseUrl || this.baseUrl;
-      try {
-        return await executeFetch(targetBase);
-      } catch (primaryErr: any) {
-        if (
-          skipFallback ||
-          customBaseUrl ||
-          primaryErr?.isHttpError ||
-          primaryErr?.isTimeout
-        ) {
-          throw primaryErr;
-        }
-
-        if (this.fallbackUrl && this.fallbackUrl !== this.baseUrl) {
-          try {
-            return await executeFetch(this.fallbackUrl);
-          } catch {
-            // Throw original error if fallback also unreachable
-          }
-        }
-        throw primaryErr;
-      }
-    };
+    const targetBase = customBaseUrl || this.baseUrl;
 
     try {
-      return await runWithFailover();
+      return await executeFetch(targetBase);
     } catch (err: any) {
       // Automatically refresh expired 15-minute access token and retry once
       if (
@@ -215,7 +186,7 @@ class ApiClient {
         const refreshToken = await AsyncStorage.getItem(
           STORAGE_KEYS.REFRESH_TOKEN
         );
-        if (!refreshToken || refreshToken.startsWith('local-session-')) {
+        if (!refreshToken) {
           return false;
         }
 
@@ -318,40 +289,10 @@ class ApiClient {
       method: 'GET',
       customBaseUrl: API_ROOT_URL,
       timeoutMs: 8000,
-      skipFallback: true,
     });
   }
 
   // --- Section 1, 11, 12: Authentication ---
-
-  async login(
-    email: string,
-    password: string,
-    options?: ApiRequestOptions
-  ): Promise<BackendAuthResponse> {
-    return this.post<BackendAuthResponse>(
-      API_ENDPOINTS.AUTH_LOGIN,
-      { email, password },
-      options
-    );
-  }
-
-  async register(
-    payload: {
-      name: string;
-      email: string;
-      password: string;
-      phone?: string;
-      role?: string;
-    },
-    options?: ApiRequestOptions
-  ): Promise<BackendAuthResponse> {
-    return this.post<BackendAuthResponse>(
-      API_ENDPOINTS.AUTH_REGISTER,
-      payload,
-      options
-    );
-  }
 
   async googleLogin(
     idToken: string,
@@ -377,17 +318,6 @@ class ApiClient {
       { refreshToken },
       { skipAuthRefresh: true }
     );
-  }
-
-  async forgotPassword(email: string): Promise<void> {
-    await this.post<void>(API_ENDPOINTS.AUTH_FORGOT_PASSWORD, { email });
-  }
-
-  async resetPassword(token: string, password: string): Promise<void> {
-    await this.post<void>(API_ENDPOINTS.AUTH_RESET_PASSWORD, {
-      token,
-      password,
-    });
   }
 
   async logout(refreshToken?: string | null): Promise<void> {

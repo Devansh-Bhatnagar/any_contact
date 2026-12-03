@@ -514,7 +514,7 @@ export const ContactsScreen: React.FC = () => {
 
   // Invite action
   const handleInviteContact = (contact: PhoneBookContact) => {
-    const inviteMessage = `Hey ${contact.name}! Connect with me on Leads Phone Book: https://anycontact.app/download`;
+    const inviteMessage = `Hey ${contact.name}! Connect with me on Leads Phone Book: https://leadsphonebook.com`;
     LinkingService.sendMessage(contact.primaryPhone, inviteMessage);
   };
 

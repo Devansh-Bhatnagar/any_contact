@@ -146,7 +146,7 @@ export const ContactListItem: React.FC<ContactListItemProps> = React.memo(({
     if (onInvite) {
       onInvite(contact);
     } else {
-      const inviteMsg = `Hey ${contact.name}! Connect with me on Leads Phone Book: https://anycontact.app/download`;
+      const inviteMsg = `Hey ${contact.name}! Connect with me on Leads Phone Book: https://leadsphonebook.com`;
       LinkingService.sendMessage(contact.primaryPhone, inviteMsg);
     }
   };

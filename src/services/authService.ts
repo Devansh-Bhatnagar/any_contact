@@ -25,13 +25,7 @@ export interface AuthUser {
   avatarUrl?: string;
 }
 
-export interface AuthResponseData {
-  user: AuthUser;
-  accessToken: string;
-  refreshToken?: string;
-}
-
-const LOCAL_USERS_KEY = '@contact_app_local_users';
+const GUEST_PROFILE_KEY = '@contact_app_guest_profile';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 let isGoogleConfigured = false;
 
@@ -41,47 +35,18 @@ export const isValidEmailFormat = (email: string): boolean => {
 
 const formatNameFromEmail = (email: string): string => {
   const prefix = email.split('@')[0] || 'User';
-  return prefix
-    .replace(/[._-]+/g, ' ')
-    .trim()
-    .split(' ')
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ') || 'User';
+  return (
+    prefix
+      .replace(/[._-]+/g, ' ')
+      .trim()
+      .split(' ')
+      .filter(Boolean)
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+      .join(' ') || 'User'
+  );
 };
 
 export class AuthService {
-  /**
-   * Cache a user profile locally by normalized email
-   */
-  private static async saveLocalUserProfile(user: AuthUser): Promise<void> {
-    try {
-      const raw = await AsyncStorage.getItem(LOCAL_USERS_KEY);
-      const map: Record<string, AuthUser> = raw ? JSON.parse(raw) : {};
-      map[user.email.toLowerCase()] = user;
-      await AsyncStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(map));
-    } catch {
-      // Non-fatal storage error
-    }
-  }
-
-  /**
-   * Lookup cached local user profile by normalized email
-   */
-  private static async getLocalUserProfile(email: string): Promise<AuthUser | null> {
-    try {
-      const raw = await AsyncStorage.getItem(LOCAL_USERS_KEY);
-      if (!raw) return null;
-      const map: Record<string, AuthUser> = JSON.parse(raw);
-      return map[email.toLowerCase()] || null;
-    } catch {
-      return null;
-    }
-  }
-
-  /**
-   * Persist active session tokens and user profile
-   */
   private static async persistSession(
     user: AuthUser,
     accessToken: string,
@@ -90,18 +55,10 @@ export class AuthService {
     await apiClient.setTokens(accessToken, refreshToken);
     await apiClient.setUserData(user);
     await StorageService.saveAuthUser(user);
-    await this.saveLocalUserProfile(user);
   }
 
-  /**
-   * Ensure Google Sign-In SDK is configured before initiating auth
-   */
   private static ensureGoogleConfigured(): void {
     const webClientId = GOOGLE_WEB_CLIENT_ID.trim();
-    console.log('[GoogleAuth][Service] ensureGoogleConfigured:', {
-      hasWebClientId: Boolean(webClientId),
-      isGoogleConfigured,
-    });
     if (!webClientId) {
       throw new Error(
         'Google Sign-In is not configured yet. Please add GOOGLE_WEB_CLIENT_ID in src/config/googleAuth.ts.'
@@ -117,64 +74,42 @@ export class AuthService {
         offlineAccess: false,
       });
       isGoogleConfigured = true;
-      console.log('[GoogleAuth][Service] GoogleSignin.configure completed');
     }
   }
 
   /**
-   * Sign in with Google via Firebase Authentication:
-   * 1. Opens native Google Sign-In picker to get Google ID token
-   * 2. Signs in to Firebase Auth using GoogleAuthProvider.credential(googleIdToken)
-   * 3. Obtains the Firebase ID token via user.getIdToken()
-   * 4. Exchanges the Firebase ID token at POST /api/auth/google for app JWT tokens
+   * Sign in with Google via Firebase Authentication and verify with POST /api/auth/google.
+   * Fails cleanly if the backend server is unreachable (no local-session fallback).
    */
   static async loginWithGoogle(): Promise<
     | { cancelled: true }
     | { cancelled: false; user: AuthUser; accessToken: string }
   > {
-    console.log('[GoogleAuth][Service] Step 1: Configuring Google Sign-In');
     this.ensureGoogleConfigured();
 
     try {
-      console.log('[GoogleAuth][Service] Step 2: Checking Google Play Services');
       await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
-
-      console.log('[GoogleAuth][Service] Step 3: Calling GoogleSignin.signIn()');
       const response = await GoogleSignin.signIn();
-      console.log('[GoogleAuth][Service] GoogleSignin.signIn() response type:', response.type);
 
       if (isCancelledResponse(response)) {
-        console.log('[GoogleAuth][Service] Sign-In cancelled by user');
         return { cancelled: true };
       }
 
       if (!isSuccessResponse(response)) {
-        console.error('[GoogleAuth][Service] Unexpected sign-in response:', response);
         throw new Error('Google Sign-In did not complete. Please try again.');
       }
 
       const { idToken: googleIdToken, user: googleUser } = response.data;
-      console.log('[GoogleAuth][Service] Google account received:', {
-        email: googleUser.email,
-        hasGoogleIdToken: Boolean(googleIdToken),
-      });
       if (!googleIdToken) {
         throw new Error(
           'Could not retrieve Google ID token. Please verify your Google Web Client ID configuration.'
         );
       }
 
-      // Sign in to Firebase Auth and obtain the Firebase ID token required by /api/auth/google
-      console.log('[GoogleAuth][Service] Step 4: Signing in to Firebase Auth with Google credential');
       const firebaseAuth = getAuth();
       const googleCredential = GoogleAuthProvider.credential(googleIdToken);
       const userCredential = await signInWithCredential(firebaseAuth, googleCredential);
       const firebaseIdToken = await userCredential.user.getIdToken();
-      console.log('[GoogleAuth][Service] Step 5: Firebase ID token obtained:', {
-        uid: userCredential.user.uid,
-        email: userCredential.user.email,
-        hasFirebaseIdToken: Boolean(firebaseIdToken),
-      });
 
       const normalizedEmail = (
         userCredential.user.email || googleUser.email
@@ -187,19 +122,13 @@ export class AuthService {
         formatNameFromEmail(normalizedEmail);
       const photoUrl =
         userCredential.user.photoURL || googleUser.photo || undefined;
-      const existingProfile = await this.getLocalUserProfile(normalizedEmail);
 
       try {
-        console.log('[GoogleAuth][Service] Step 6: Calling POST /api/auth/google');
         const backendRes: any = await apiClient.googleLogin(
           firebaseIdToken,
           undefined,
           { timeoutMs: 12000 }
         );
-        console.log('[GoogleAuth][Service] Backend /api/auth/google success:', {
-          hasUser: Boolean(backendRes?.user || backendRes?.data?.user),
-          hasAccessToken: Boolean(backendRes?.accessToken || backendRes?.data?.accessToken),
-        });
 
         const resData = backendRes?.data || backendRes;
         const baseUser: AuthUser = resData?.user || {
@@ -212,12 +141,7 @@ export class AuthService {
 
         const user: AuthUser = {
           ...baseUser,
-          avatarUrl:
-            baseUser.avatarUrl ||
-            photoUrl ||
-            existingProfile?.avatarUrl ||
-            undefined,
-          phone: baseUser.phone || existingProfile?.phone || undefined,
+          avatarUrl: baseUser.avatarUrl || photoUrl || undefined,
         };
 
         const accessToken = resData?.accessToken || resData?.token;
@@ -227,45 +151,20 @@ export class AuthService {
         const refreshToken = resData?.refreshToken || '';
 
         await this.persistSession(user, accessToken, refreshToken);
-        console.log('[GoogleAuth][Service] Step 7: Session persisted successfully');
         return { cancelled: false, user, accessToken };
       } catch (backendErr: any) {
-        console.error('[GoogleAuth][Service] Backend /api/auth/google failed:', {
-          status: backendErr?.status,
-          isHttpError: backendErr?.isHttpError,
-          message: backendErr?.message,
-          data: backendErr?.data,
-        });
-        // Surface explicit backend validation/auth errors (400, 401, 403, etc.) in the UI
-        if (backendErr?.isHttpError) {
+        // Clear temporary Firebase/Google sign-in when backend verification cannot complete
+        await firebaseSignOut(firebaseAuth).catch(() => undefined);
+        await GoogleSignin.signOut().catch(() => undefined);
+
+        if (backendErr?.isHttpError || backendErr?.isTimeout) {
           throw backendErr;
         }
-
-        console.warn(
-          'Backend Google auth unreachable, proceeding with verified Firebase local session:',
-          backendErr?.message
+        throw new Error(
+          'Unable to reach the server. Please check your internet connection and try again.'
         );
-
-        const localUser: AuthUser = {
-          ...(existingProfile || {}),
-          id: existingProfile?.id || userCredential.user.uid,
-          name: existingProfile?.name || displayName,
-          email: normalizedEmail,
-          avatarUrl: photoUrl || existingProfile?.avatarUrl || undefined,
-          role: existingProfile?.role || 'BUSINESS_OWNER',
-        };
-
-        const localToken = `local-session-${Date.now()}`;
-        await this.persistSession(localUser, localToken);
-        return { cancelled: false, user: localUser, accessToken: localToken };
       }
     } catch (error: any) {
-      console.error('[GoogleAuth][Service] Google Sign-In flow error:', {
-        code: error?.code,
-        message: error?.message,
-        nativeErrorMessage: error?.nativeErrorMessage,
-        stack: error?.stack,
-      });
       if (isErrorWithCode(error)) {
         if (error.code === statusCodes.SIGN_IN_CANCELLED) {
           return { cancelled: true };
@@ -284,145 +183,7 @@ export class AuthService {
   }
 
   /**
-   * User login: validates email format and password, attempts backend sync,
-   * and seamlessly completes local session if backend is unavailable/failing.
-   */
-  static async login(credentials: {
-    email: string;
-    password: string;
-  }): Promise<{ user: AuthUser; accessToken: string }> {
-    const normalizedEmail = credentials.email.trim().toLowerCase();
-
-    if (!normalizedEmail || !isValidEmailFormat(normalizedEmail)) {
-      throw new Error('Please enter a valid email address');
-    }
-    if (!credentials.password) {
-      throw new Error('Please enter your password');
-    }
-
-    try {
-      const response: any = await apiClient.login(
-        normalizedEmail,
-        credentials.password,
-        { timeoutMs: 12000 }
-      );
-
-      const existingProfile = await this.getLocalUserProfile(normalizedEmail);
-      const resData = response?.data || response;
-      const baseUser: AuthUser = resData?.user || {
-        id: resData?.id || `user-${Date.now()}`,
-        name: resData?.name || formatNameFromEmail(normalizedEmail),
-        email: (resData?.email || normalizedEmail).toLowerCase(),
-        phone: resData?.phone,
-        role: resData?.role || 'USER',
-      };
-      const user: AuthUser = {
-        ...baseUser,
-        ...(existingProfile?.avatarUrl && !baseUser.avatarUrl
-          ? { avatarUrl: existingProfile.avatarUrl }
-          : {}),
-        ...(existingProfile?.phone && !baseUser.phone
-          ? { phone: existingProfile.phone }
-          : {}),
-      };
-
-      const accessToken = resData?.accessToken || resData?.token || `session-${Date.now()}`;
-      const refreshToken = resData?.refreshToken || '';
-
-      await this.persistSession(user, accessToken, refreshToken);
-      return { user, accessToken };
-    } catch (backendErr: any) {
-      // Backend unreachable or rejected — fall back gracefully to verified local login
-      console.warn('Backend login unavailable, proceeding with verified local session:', backendErr?.message);
-
-      const existingProfile = await this.getLocalUserProfile(normalizedEmail);
-      const localUser: AuthUser = existingProfile || {
-        id: `local-${Date.now()}`,
-        name: formatNameFromEmail(normalizedEmail),
-        email: normalizedEmail,
-        role: 'USER',
-      };
-
-      const localToken = `local-session-${Date.now()}`;
-      await this.persistSession(localUser, localToken);
-      return { user: localUser, accessToken: localToken };
-    }
-  }
-
-  /**
-   * User registration: validates input & email format, attempts backend sync,
-   * and seamlessly completes local registration if backend has issues.
-   */
-  static async register(data: {
-    name: string;
-    email: string;
-    password: string;
-    phone?: string;
-  }): Promise<{ user: AuthUser; accessToken: string }> {
-    const trimmedName = data.name.trim();
-    const normalizedEmail = data.email.trim().toLowerCase();
-    const trimmedPhone = data.phone?.trim();
-
-    if (!trimmedName) {
-      throw new Error('Please enter your full name');
-    }
-    if (!normalizedEmail || !isValidEmailFormat(normalizedEmail)) {
-      throw new Error('Please enter a valid email address');
-    }
-    if (!data.password || data.password.length < 6) {
-      throw new Error('Password must be at least 6 characters long');
-    }
-
-    try {
-      const response: any = await apiClient.register(
-        {
-          name: trimmedName,
-          email: normalizedEmail,
-          password: data.password,
-          ...(trimmedPhone ? { phone: trimmedPhone } : {}),
-        },
-        { timeoutMs: 12000 }
-      );
-
-      const resData = response?.data || response;
-      const user: AuthUser = resData?.user || {
-        id: resData?.id || `user-${Date.now()}`,
-        name: trimmedName,
-        email: normalizedEmail,
-        phone: trimmedPhone,
-        role: resData?.role || 'USER',
-      };
-
-      // Preserve phone entered during registration if backend omits it
-      if (trimmedPhone && !user.phone) {
-        user.phone = trimmedPhone;
-      }
-
-      const accessToken = resData?.accessToken || resData?.token || `session-${Date.now()}`;
-      const refreshToken = resData?.refreshToken || '';
-
-      await this.persistSession(user, accessToken, refreshToken);
-      return { user, accessToken };
-    } catch (backendErr: any) {
-      // Backend unreachable or rejected — fall back gracefully to local registration
-      console.warn('Backend register unavailable, completing local registration:', backendErr?.message);
-
-      const localUser: AuthUser = {
-        id: `local-${Date.now()}`,
-        name: trimmedName,
-        email: normalizedEmail,
-        phone: trimmedPhone,
-        role: 'USER',
-      };
-
-      const localToken = `local-session-${Date.now()}`;
-      await this.persistSession(localUser, localToken);
-      return { user: localUser, accessToken: localToken };
-    }
-  }
-
-  /**
-   * Get cached user and sync /auth/me when a non-local accessToken exists
+   * Get cached user and sync /auth/me when an accessToken exists
    */
   static async getCurrentUser(): Promise<AuthUser | null> {
     try {
@@ -431,7 +192,7 @@ export class AuthService {
         (await StorageService.getAuthUser());
       const token = await apiClient.getAccessToken();
 
-      if (token && !token.startsWith('local-session-')) {
+      if (token) {
         try {
           const meResponse: any = await apiClient.getMe({ timeoutMs: 8000 });
           const remoteUser =
@@ -446,7 +207,7 @@ export class AuthService {
             return mergedUser;
           }
         } catch {
-          // Fall back to cached user when offline or unreachable
+          // Fall back to cached user when offline
         }
       }
 
@@ -475,9 +236,8 @@ export class AuthService {
     if (updatedUser.email) {
       await apiClient.setUserData(updatedUser);
       await StorageService.saveAuthUser(updatedUser);
-      await this.saveLocalUserProfile(updatedUser);
     } else {
-      await AsyncStorage.setItem('@contact_app_guest_profile', JSON.stringify(updatedUser));
+      await AsyncStorage.setItem(GUEST_PROFILE_KEY, JSON.stringify(updatedUser));
     }
 
     return updatedUser;
@@ -488,7 +248,7 @@ export class AuthService {
    */
   static async getGuestProfile(): Promise<AuthUser | null> {
     try {
-      const raw = await AsyncStorage.getItem('@contact_app_guest_profile');
+      const raw = await AsyncStorage.getItem(GUEST_PROFILE_KEY);
       return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
@@ -504,7 +264,7 @@ export class AuthService {
         apiClient.getAccessToken(),
         apiClient.getRefreshToken(),
       ]);
-      if (token && !token.startsWith('local-session-')) {
+      if (token) {
         try {
           await apiClient.logout(refreshToken);
         } catch {
@@ -524,39 +284,14 @@ export class AuthService {
       } catch {
         // Ignore Google signOut errors when not signed in with Google
       }
-    } catch (error) {
-      console.warn('AuthService.logout error:', error);
+    } catch {
+      // Ignore logout cleanup errors
     }
-  }
-
-  /**
-   * Request a password reset link/token via POST /auth/forgot-password
-   */
-  static async forgotPassword(email: string): Promise<void> {
-    const normalizedEmail = email.trim().toLowerCase();
-    if (!normalizedEmail || !isValidEmailFormat(normalizedEmail)) {
-      throw new Error('Please enter a valid email address.');
-    }
-    await apiClient.forgotPassword(normalizedEmail);
-  }
-
-  /**
-   * Reset password using reset token via POST /auth/reset-password
-   */
-  static async resetPassword(token: string, newPassword: string): Promise<void> {
-    const trimmedToken = token.trim();
-    if (!trimmedToken) {
-      throw new Error('Please enter the reset token from your email.');
-    }
-    if (!newPassword || newPassword.length < 8) {
-      throw new Error('New password must be at least 8 characters long.');
-    }
-    await apiClient.resetPassword(trimmedToken, newPassword);
   }
 
   /**
    * Upload profile avatar image via POST /uploads when signed in remotely,
-   * or keep local file URI when running offline / guest session.
+   * or keep local file URI when running in guest session.
    */
   static async uploadAvatarToBackend(
     uri: string,
@@ -565,7 +300,7 @@ export class AuthService {
   ): Promise<string> {
     try {
       const token = await apiClient.getAccessToken();
-      if (!token || token.startsWith('local-session-')) {
+      if (!token) {
         return uri;
       }
       const res = await apiClient.uploadFile({
@@ -574,8 +309,7 @@ export class AuthService {
         type,
       });
       return res?.url || uri;
-    } catch (err) {
-      console.warn('Avatar upload fallback to local URI:', err);
+    } catch {
       return uri;
     }
   }

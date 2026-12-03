@@ -33,7 +33,7 @@ export const AppLogo: React.FC<AppLogoProps> = ({
           height: size,
           borderRadius,
         }}
-        resizeMode="contain"
+        resizeMode="cover"
       />
     </View>
   );

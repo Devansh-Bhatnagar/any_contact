@@ -6,20 +6,15 @@
 // https://api.leadsphonebook.com is the primary production backend
 export const API_ROOT_URL = 'https://api.leadsphonebook.com';
 export const API_BASE_URL = `${API_ROOT_URL}/api`;
-export const API_FALLBACK_URL = 'https://any-contact.onrender.com/api';
 
 export const API_ENDPOINTS = {
   // Health check (served at root /health on API_ROOT_URL)
   HEALTH: '/health',
 
   // Authentication
-  AUTH_REGISTER: '/auth/register',
-  AUTH_LOGIN: '/auth/login',
   AUTH_GOOGLE: '/auth/google',
   AUTH_ME: '/auth/me',
   AUTH_REFRESH: '/auth/refresh',
-  AUTH_FORGOT_PASSWORD: '/auth/forgot-password',
-  AUTH_RESET_PASSWORD: '/auth/reset-password',
   AUTH_LOGOUT: '/auth/logout',
 
   // Categories

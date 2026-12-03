@@ -48,7 +48,7 @@ const normalizeWebsite = (raw?: string): string | undefined => {
 export class BusinessService {
   private static async hasRemoteSession(): Promise<boolean> {
     const token = await apiClient.getAccessToken();
-    return Boolean(token && !token.startsWith('local-session-'));
+    return Boolean(token);
   }
 
   /**
