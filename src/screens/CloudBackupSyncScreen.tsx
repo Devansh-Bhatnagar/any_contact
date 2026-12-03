@@ -13,6 +13,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { Icon } from '../components/common/Icon';
+import { useTheme } from '../hooks/useTheme';
+import { borderRadius, shadows } from '../theme/spacing';
 import {
   clearSyncSession,
   deleteSyncAccount,
@@ -32,6 +34,7 @@ import { LocalDb } from '../db/localDb';
 
 export const CloudBackupSyncScreen: React.FC = () => {
   const navigation = useNavigation<any>();
+  const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const topPadding = Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 16);
 
@@ -175,26 +178,48 @@ export const CloudBackupSyncScreen: React.FC = () => {
   };
 
   return (
-    <View style={styles.container}>
-      <View style={[styles.header, { paddingTop: topPadding + 8 }]}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+      <View
+        style={[
+          styles.header,
+          {
+            paddingTop: topPadding + 8,
+            backgroundColor: colors.surface,
+            borderBottomColor: colors.divider,
+          },
+        ]}
+      >
         <TouchableOpacity onPress={() => navigation.goBack()} style={{ padding: 6 }}>
-          <Icon name="arrow-left" size={22} color="#0F172A" />
+          <Icon name="arrow-left" size={22} color={colors.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Cloud Backup, Sync & OCR Packs</Text>
+        <Text style={[styles.headerTitle, { color: colors.text }]}>
+          Cloud Backup, Sync & OCR Packs
+        </Text>
         <View style={{ width: 34 }} />
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Cloud Backup & Restore (OTP Login)</Text>
+        <View
+          style={[
+            styles.card,
+            shadows.subtle,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <Text style={[styles.cardTitle, { color: colors.text }]}>
+            Cloud Backup & Restore (OTP Login)
+          </Text>
           {user ? (
             <>
-              <Text style={styles.signedInText}>Signed in as {user.phone}</Text>
-              <Text style={styles.metaText}>
+              <Text style={[styles.signedInText, { color: colors.primary }]}>
+                Signed in as {user.phone}
+              </Text>
+              <Text style={[styles.metaText, { color: colors.textSecondary }]}>
                 Pending local changes: {pendingCount}
               </Text>
               <TouchableOpacity
-                style={styles.primaryBtn}
+                style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
                 onPress={handleSyncNow}
                 disabled={busy}
               >
@@ -204,45 +229,67 @@ export const CloudBackupSyncScreen: React.FC = () => {
               </TouchableOpacity>
               <View style={styles.rowBtns}>
                 <TouchableOpacity
-                  style={styles.secBtn}
+                  style={[styles.secBtn, { backgroundColor: colors.surfaceVariant }]}
                   onPress={async () => {
                     await clearSyncSession();
                     setUser(null);
                   }}
                 >
-                  <Text style={styles.secBtnText}>Log Out</Text>
+                  <Text style={[styles.secBtnText, { color: colors.text }]}>Log Out</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.dangerBtn} onPress={handleDeleteAccount}>
-                  <Text style={styles.dangerText}>Delete My Account</Text>
+                <TouchableOpacity
+                  style={[
+                    styles.dangerBtn,
+                    { backgroundColor: isDark ? 'rgba(239, 68, 68, 0.16)' : '#FEF2F2' },
+                  ]}
+                  onPress={handleDeleteAccount}
+                >
+                  <Text style={[styles.dangerText, { color: colors.error }]}>
+                    Delete My Account
+                  </Text>
                 </TouchableOpacity>
               </View>
             </>
           ) : (
             <>
-              <Text style={styles.metaText}>
+              <Text style={[styles.metaText, { color: colors.textSecondary }]}>
                 Log in with your phone number & OTP to back up contacts across phones. Pending items: {pendingCount}
               </Text>
               <TextInput
-                style={styles.input}
+                style={[
+                  styles.input,
+                  {
+                    borderColor: colors.border,
+                    color: colors.text,
+                    backgroundColor: colors.surfaceVariant,
+                  },
+                ]}
                 value={phone}
                 onChangeText={setPhone}
                 keyboardType="phone-pad"
                 placeholder="+91 98480 12345"
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor={colors.textTertiary}
               />
               {otpSent ? (
                 <TextInput
-                  style={styles.input}
+                  style={[
+                    styles.input,
+                    {
+                      borderColor: colors.border,
+                      color: colors.text,
+                      backgroundColor: colors.surfaceVariant,
+                    },
+                  ]}
                   value={otp}
                   onChangeText={setOtp}
                   keyboardType="number-pad"
                   maxLength={6}
                   placeholder="Enter 6-digit OTP"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor={colors.textTertiary}
                 />
               ) : null}
               <TouchableOpacity
-                style={styles.primaryBtn}
+                style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
                 onPress={otpSent ? handleVerifyOtp : handleSendOtp}
                 disabled={busy}
               >
@@ -254,15 +301,25 @@ export const CloudBackupSyncScreen: React.FC = () => {
           )}
         </View>
 
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Free On-Device OCR Packs</Text>
-          <Text style={styles.metaText}>
+        <View
+          style={[
+            styles.card,
+            shadows.subtle,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <Text style={[styles.cardTitle, { color: colors.text }]}>
+            Free On-Device OCR Packs
+          </Text>
+          <Text style={[styles.metaText, { color: colors.textSecondary }]}>
             Google ML Kit (English & Devanagari) is built in and free forever. Telugu script uses optional offline Tesseract data (~2.5 MB).
           </Text>
           <View style={styles.packRow}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.packTitle}>Telugu Reading Pack (tel)</Text>
-              <Text style={styles.metaText}>
+              <Text style={[styles.packTitle, { color: colors.text }]}>
+                Telugu Reading Pack (tel)
+              </Text>
+              <Text style={[styles.metaText, { color: colors.textSecondary }]}>
                 {teluguReady
                   ? 'Downloaded & ready offline'
                   : downloadPct !== null
@@ -272,14 +329,14 @@ export const CloudBackupSyncScreen: React.FC = () => {
             </View>
             {!teluguReady ? (
               <TouchableOpacity
-                style={styles.smallBtn}
+                style={[styles.smallBtn, { backgroundColor: colors.primary }]}
                 onPress={handleDownloadTeluguPack}
                 disabled={downloadPct !== null}
               >
                 <Text style={styles.smallBtnText}>Download</Text>
               </TouchableOpacity>
             ) : (
-              <Icon name="check-circle" size={22} color="#059669" />
+              <Icon name="check-circle" size={22} color={colors.success} />
             )}
           </View>
         </View>
@@ -289,68 +346,57 @@ export const CloudBackupSyncScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
+  container: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 14,
     paddingBottom: 12,
-    backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
   },
-  headerTitle: { fontSize: 16.5, fontWeight: '800', color: '#0F172A' },
+  headerTitle: { fontSize: 16.5, fontWeight: '800' },
   scrollContent: { padding: 16, gap: 14 },
   card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
+    borderRadius: borderRadius.lg,
     padding: 16,
     gap: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
   },
-  cardTitle: { fontSize: 15.5, fontWeight: '800', color: '#0F172A' },
-  signedInText: { fontSize: 15, fontWeight: '700', color: '#0F766E' },
-  metaText: { fontSize: 13, color: '#64748B', lineHeight: 18 },
+  cardTitle: { fontSize: 15.5, fontWeight: '800' },
+  signedInText: { fontSize: 15, fontWeight: '700' },
+  metaText: { fontSize: 13, lineHeight: 18 },
   input: {
-    borderWidth: 1.5,
-    borderColor: '#CBD5E1',
-    borderRadius: 12,
+    borderWidth: 1,
+    borderRadius: borderRadius.md,
     paddingHorizontal: 12,
     paddingVertical: 11,
     fontSize: 15,
-    color: '#0F172A',
-    backgroundColor: '#F8FAFC',
   },
   primaryBtn: {
-    backgroundColor: '#0F766E',
     paddingVertical: 14,
-    borderRadius: 14,
+    borderRadius: borderRadius.md,
     alignItems: 'center',
   },
   primaryBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
   rowBtns: { flexDirection: 'row', gap: 10 },
   secBtn: {
     flex: 1,
-    backgroundColor: '#F1F5F9',
     paddingVertical: 12,
-    borderRadius: 12,
+    borderRadius: borderRadius.md,
     alignItems: 'center',
   },
-  secBtnText: { color: '#334155', fontWeight: '700', fontSize: 13.5 },
+  secBtnText: { fontWeight: '700', fontSize: 13.5 },
   dangerBtn: {
     flex: 1,
-    backgroundColor: '#FEF2F2',
     paddingVertical: 12,
-    borderRadius: 12,
+    borderRadius: borderRadius.md,
     alignItems: 'center',
   },
-  dangerText: { color: '#DC2626', fontWeight: '700', fontSize: 13.5 },
+  dangerText: { fontWeight: '700', fontSize: 13.5 },
   packRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  packTitle: { fontSize: 14.5, fontWeight: '700', color: '#0F172A' },
+  packTitle: { fontSize: 14.5, fontWeight: '700' },
   smallBtn: {
-    backgroundColor: '#0F766E',
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 10,

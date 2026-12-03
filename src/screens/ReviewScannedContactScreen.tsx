@@ -15,6 +15,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { Icon } from '../components/common/Icon';
+import { useTheme } from '../hooks/useTheme';
+import { borderRadius, shadows } from '../theme/spacing';
 import { NamePromptModal } from '../components/scan/NamePromptModal';
 import { DuplicateMergeModal } from '../components/scan/DuplicateMergeModal';
 import {
@@ -43,6 +45,7 @@ import { runSyncNow } from '../features/sync/syncEngine';
 export const ReviewScannedContactScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
+  const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const topPadding = Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 16);
 
@@ -196,7 +199,6 @@ export const ReviewScannedContactScreen: React.FC = () => {
       return;
     }
 
-    // Rule: Can't save without name or photo (3-ways-to-add-a-name rule)
     if (!name.trim() && !photoUrl) {
       setShowNamePrompt(true);
       return;
@@ -236,23 +238,46 @@ export const ReviewScannedContactScreen: React.FC = () => {
     }
   };
 
+  const inputThemed = [
+    styles.input,
+    {
+      borderColor: colors.border,
+      color: colors.text,
+      backgroundColor: colors.surfaceVariant,
+    },
+  ];
+
   return (
-    <View style={styles.container}>
-      <View style={[styles.header, { paddingTop: topPadding + 8 }]}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+      <View
+        style={[
+          styles.header,
+          {
+            paddingTop: topPadding + 8,
+            backgroundColor: colors.surface,
+            borderBottomColor: colors.divider,
+          },
+        ]}
+      >
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.iconBtn}>
-          <Icon name="arrow-left" size={22} color="#0F172A" />
+          <Icon name="arrow-left" size={22} color={colors.text} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitle}>
+          <Text style={[styles.headerTitle, { color: colors.text }]}>
             {existingId ? 'Edit Contact' : 'Review & Save Contact'}
           </Text>
-          <Text style={styles.headerSub}>
+          <Text style={[styles.headerSub, { color: colors.primary }]}>
             Source: {initialDraft.source.toUpperCase()}
             {initialDraft.ocrEngine !== 'none' ? ` • ${initialDraft.ocrEngine.toUpperCase()} OCR` : ''}
           </Text>
         </View>
         <TouchableOpacity
-          style={[styles.saveHeaderBtn, saving && { opacity: 0.6 }]}
+          style={[
+            styles.saveHeaderBtn,
+            { backgroundColor: colors.primary },
+            saving && { opacity: 0.6 },
+          ]}
           onPress={handleSave}
           disabled={saving}
         >
@@ -262,37 +287,75 @@ export const ReviewScannedContactScreen: React.FC = () => {
 
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         {scannedImageUri ? (
-          <View style={styles.cardPreviewWrap}>
+          <View
+            style={[
+              styles.cardPreviewWrap,
+              shadows.subtle,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
             <Image source={{ uri: scannedImageUri }} style={styles.cardPreview} resizeMode="cover" />
-            <Text style={styles.cardPrivacyNote}>
+            <Text style={[styles.cardPrivacyNote, { color: colors.primary }]}>
               Card photo stays private on your phone
             </Text>
           </View>
         ) : null}
 
         {/* Type Tag + Profile Photo */}
-        <View style={styles.sectionCard}>
+        <View
+          style={[
+            styles.sectionCard,
+            shadows.subtle,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
           <View style={styles.typeRow}>
             <TouchableOpacity
-              style={[styles.typeChip, type === 'personal' && styles.typeChipActive]}
+              style={[
+                styles.typeChip,
+                {
+                  borderColor: colors.primary,
+                  backgroundColor: type === 'personal' ? colors.primary : colors.primaryLight,
+                },
+              ]}
               onPress={() => setType('personal')}
             >
-              <Icon name="user" size={16} color={type === 'personal' ? '#FFFFFF' : '#0F766E'} />
-              <Text style={[styles.typeText, type === 'personal' && styles.typeTextActive]}>
+              <Icon
+                name="user"
+                size={16}
+                color={type === 'personal' ? '#FFFFFF' : colors.primary}
+              />
+              <Text
+                style={[
+                  styles.typeText,
+                  { color: type === 'personal' ? '#FFFFFF' : colors.primary },
+                ]}
+              >
                 Personal
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.typeChip, type === 'business' && styles.typeChipActive]}
+              style={[
+                styles.typeChip,
+                {
+                  borderColor: colors.primary,
+                  backgroundColor: type === 'business' ? colors.primary : colors.primaryLight,
+                },
+              ]}
               onPress={() => setType('business')}
             >
               <Icon
                 name="briefcase"
                 size={16}
-                color={type === 'business' ? '#FFFFFF' : '#0F766E'}
+                color={type === 'business' ? '#FFFFFF' : colors.primary}
               />
-              <Text style={[styles.typeText, type === 'business' && styles.typeTextActive]}>
+              <Text
+                style={[
+                  styles.typeText,
+                  { color: type === 'business' ? '#FFFFFF' : colors.primary },
+                ]}
+              >
                 Business
               </Text>
             </TouchableOpacity>
@@ -302,48 +365,63 @@ export const ReviewScannedContactScreen: React.FC = () => {
             {photoUrl ? (
               <Image source={{ uri: photoUrl }} style={styles.avatarImg} />
             ) : (
-              <View style={styles.avatarPlaceholder}>
-                <Icon name="camera" size={22} color="#0F766E" />
+              <View style={[styles.avatarPlaceholder, { backgroundColor: colors.primaryLight }]}>
+                <Icon name="camera" size={22} color={colors.primary} />
               </View>
             )}
             <View style={{ flex: 1 }}>
-              <Text style={styles.photoTitle}>
+              <Text style={[styles.photoTitle, { color: colors.text }]}>
                 {photoUrl ? 'Change Profile Photo' : 'Add Face / Profile Photo'}
               </Text>
-              <Text style={styles.photoSub}>
+              <Text style={[styles.photoSub, { color: colors.textSecondary }]}>
                 Helps recognize family & friends easily (~200 KB)
               </Text>
             </View>
-            <Icon name="chevron-right" size={18} color="#94A3B8" />
+            <Icon name="chevron-right" size={18} color={colors.textTertiary} />
           </TouchableOpacity>
         </View>
 
         {/* Name + 3 Ways Trigger */}
-        <View style={styles.sectionCard}>
+        <View
+          style={[
+            styles.sectionCard,
+            shadows.subtle,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
           <View style={styles.labelRow}>
-            <Text style={styles.fieldLabel}>Name</Text>
+            <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Name</Text>
             <TouchableOpacity onPress={() => setShowNamePrompt(true)}>
-              <Text style={styles.threeWaysLink}>Type / Speak / Photo</Text>
+              <Text style={[styles.threeWaysLink, { color: colors.primary }]}>
+                Type / Speak / Photo
+              </Text>
             </TouchableOpacity>
           </View>
           <TextInput
-            style={styles.input}
+            style={inputThemed}
             value={name}
             onChangeText={(v) => {
               setName(v);
               setNameSource('typed');
             }}
             placeholder="Full Name (or add photo)"
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={colors.textTertiary}
           />
 
-          <Text style={styles.fieldLabel}>Phone Numbers *</Text>
+          <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Phone Numbers *</Text>
           {phones.map((p, idx) => {
             const valid = phoneValidations[idx]?.valid;
             return (
               <View key={idx} style={styles.phoneRow}>
                 <TextInput
-                  style={[styles.input, { flex: 1 }, !valid && styles.inputInvalid]}
+                  style={[
+                    ...inputThemed,
+                    { flex: 1 },
+                    !valid && {
+                      borderColor: colors.error,
+                      backgroundColor: isDark ? 'rgba(239, 68, 68, 0.14)' : '#FEF2F2',
+                    },
+                  ]}
                   value={p.number}
                   keyboardType="phone-pad"
                   onChangeText={(txt) => {
@@ -352,10 +430,13 @@ export const ReviewScannedContactScreen: React.FC = () => {
                     setPhones(next);
                   }}
                   placeholder="+91 98480 12345"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor={colors.textTertiary}
                 />
                 <TouchableOpacity
-                  style={styles.labelPill}
+                  style={[
+                    styles.labelPill,
+                    { backgroundColor: colors.primaryLight, borderColor: colors.border },
+                  ]}
                   onPress={() => {
                     const order: PhoneLabel[] = ['mobile', 'work', 'home', 'other'];
                     const nextLabel = order[(order.indexOf(p.label) + 1) % order.length];
@@ -364,21 +445,21 @@ export const ReviewScannedContactScreen: React.FC = () => {
                     setPhones(next);
                   }}
                 >
-                  <Text style={styles.labelPillText}>{p.label}</Text>
+                  <Text style={[styles.labelPillText, { color: colors.primary }]}>{p.label}</Text>
                 </TouchableOpacity>
                 {phones.length > 1 ? (
                   <TouchableOpacity
                     onPress={() => setPhones(phones.filter((_, i) => i !== idx))}
                     style={{ padding: 6 }}
                   >
-                    <Icon name="trash" size={18} color="#EF4444" />
+                    <Icon name="trash" size={18} color={colors.error} />
                   </TouchableOpacity>
                 ) : null}
               </View>
             );
           })}
           {hasInvalidPhone ? (
-            <Text style={styles.errorText}>
+            <Text style={[styles.errorText, { color: colors.error }]}>
               Highlighted phone number is invalid. Fix it before saving.
             </Text>
           ) : null}
@@ -389,101 +470,136 @@ export const ReviewScannedContactScreen: React.FC = () => {
                 setPhones([...phones, { number: '', label: 'work', primary: false }])
               }
             >
-              <Icon name="plus" size={16} color="#0F766E" />
-              <Text style={styles.addPhoneText}>Add Another Number</Text>
+              <Icon name="plus" size={16} color={colors.primary} />
+              <Text style={[styles.addPhoneText, { color: colors.primary }]}>
+                Add Another Number
+              </Text>
             </TouchableOpacity>
           ) : null}
         </View>
 
         {/* Business & Contact Details */}
-        <View style={styles.sectionCard}>
-          <Text style={styles.fieldLabel}>Company / Shop Name</Text>
+        <View
+          style={[
+            styles.sectionCard,
+            shadows.subtle,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
+            Company / Shop Name
+          </Text>
           <TextInput
-            style={styles.input}
+            style={inputThemed}
             value={company}
             onChangeText={setCompany}
             placeholder="Company or shop name"
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={colors.textTertiary}
           />
 
-          <Text style={styles.fieldLabel}>Designation / Role</Text>
+          <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
+            Designation / Role
+          </Text>
           <TextInput
-            style={styles.input}
+            style={inputThemed}
             value={designation}
             onChangeText={setDesignation}
             placeholder="Founder, Manager, Proprietor..."
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={colors.textTertiary}
           />
 
-          <Text style={styles.fieldLabel}>Email</Text>
+          <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Email</Text>
           <TextInput
-            style={styles.input}
+            style={inputThemed}
             value={email}
             onChangeText={setEmail}
             keyboardType="email-address"
             autoCapitalize="none"
             placeholder="name@company.com"
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={colors.textTertiary}
           />
 
           <View style={styles.labelRow}>
-            <Text style={styles.fieldLabel}>Address / Shop Location</Text>
-            <TouchableOpacity style={styles.pinBtn} onPress={handlePinLocation}>
-              <Icon name="map-pin" size={14} color="#0F766E" />
-              <Text style={styles.pinBtnText}>Pin GPS</Text>
+            <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
+              Address / Shop Location
+            </Text>
+            <TouchableOpacity
+              style={[styles.pinBtn, { backgroundColor: colors.primaryLight }]}
+              onPress={handlePinLocation}
+            >
+              <Icon name="map-pin" size={14} color={colors.primary} />
+              <Text style={[styles.pinBtnText, { color: colors.primary }]}>Pin GPS</Text>
             </TouchableOpacity>
           </View>
           <TextInput
-            style={[styles.input, styles.multiline]}
+            style={[...inputThemed, styles.multiline]}
             value={addressText}
             onChangeText={setAddressText}
             placeholder="Shop no, street, area, pincode"
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={colors.textTertiary}
             multiline
           />
           {lat !== undefined && lng !== undefined ? (
-            <Text style={styles.gpsText}>
+            <Text style={[styles.gpsText, { color: colors.primary }]}>
               Pinned Coordinates: {lat.toFixed(5)}, {lng.toFixed(5)}
             </Text>
           ) : null}
 
-          <Text style={styles.fieldLabel}>Website / Social Link</Text>
+          <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
+            Website / Social Link
+          </Text>
           <TextInput
-            style={styles.input}
+            style={inputThemed}
             value={website}
             onChangeText={setWebsite}
             autoCapitalize="none"
             placeholder="https://..."
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={colors.textTertiary}
           />
 
-          <Text style={styles.fieldLabel}>Notes</Text>
+          <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Notes</Text>
           <TextInput
-            style={[styles.input, styles.multiline]}
+            style={[...inputThemed, styles.multiline]}
             value={notes}
             onChangeText={setNotes}
             placeholder="Any extra notes..."
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={colors.textTertiary}
             multiline
           />
         </View>
 
         {!existingId ? (
-          <View style={[styles.sectionCard, styles.switchRow]}>
+          <View
+            style={[
+              styles.sectionCard,
+              styles.switchRow,
+              shadows.subtle,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
             <View style={{ flex: 1 }}>
-              <Text style={styles.photoTitle}>Also Save to Phone Contacts</Text>
-              <Text style={styles.photoSub}>Write back to Android Contacts app too</Text>
+              <Text style={[styles.photoTitle, { color: colors.text }]}>
+                Also Save to Phone Contacts
+              </Text>
+              <Text style={[styles.photoSub, { color: colors.textSecondary }]}>
+                Write back to Android Contacts app too
+              </Text>
             </View>
             <Switch
               value={saveToPhoneApp}
               onValueChange={setSaveToPhoneApp}
-              trackColor={{ false: '#CBD5E1', true: '#14B8A6' }}
+              trackColor={{ false: colors.border, true: colors.primary }}
+              thumbColor="#FFFFFF"
             />
           </View>
         ) : null}
 
         <TouchableOpacity
-          style={[styles.primarySaveBtn, saving && { opacity: 0.6 }]}
+          style={[
+            styles.primarySaveBtn,
+            { backgroundColor: colors.primary },
+            saving && { opacity: 0.6 },
+          ]}
           onPress={handleSave}
           disabled={saving}
         >
@@ -535,46 +651,39 @@ export const ReviewScannedContactScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
+  container: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
     paddingBottom: 12,
-    backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
     gap: 10,
   },
   iconBtn: { padding: 6 },
-  headerTitle: { fontSize: 17, fontWeight: '800', color: '#0F172A' },
-  headerSub: { fontSize: 11.5, color: '#0F766E', fontWeight: '600' },
+  headerTitle: { fontSize: 17, fontWeight: '800' },
+  headerSub: { fontSize: 11.5, fontWeight: '600' },
   saveHeaderBtn: {
-    backgroundColor: '#0F766E',
     paddingHorizontal: 16,
     paddingVertical: 8,
-    borderRadius: 12,
+    borderRadius: borderRadius.md,
   },
   saveHeaderText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
   scrollContent: { padding: 16, gap: 14, paddingBottom: 40 },
   cardPreviewWrap: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: borderRadius.lg,
     padding: 10,
     alignItems: 'center',
     gap: 6,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
   },
-  cardPreview: { width: '100%', height: 150, borderRadius: 12 },
-  cardPrivacyNote: { fontSize: 11.5, color: '#0F766E', fontWeight: '600' },
+  cardPreview: { width: '100%', height: 150, borderRadius: borderRadius.md },
+  cardPrivacyNote: { fontSize: 11.5, fontWeight: '600' },
   sectionCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
+    borderRadius: borderRadius.lg,
     padding: 16,
     gap: 10,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
   },
   typeRow: { flexDirection: 'row', gap: 10 },
   typeChip: {
@@ -584,70 +693,57 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     paddingVertical: 10,
-    borderRadius: 12,
+    borderRadius: borderRadius.md,
     borderWidth: 1.5,
-    borderColor: '#0F766E',
-    backgroundColor: '#F0FDFA',
   },
-  typeChipActive: { backgroundColor: '#0F766E' },
-  typeText: { fontSize: 14, fontWeight: '700', color: '#0F766E' },
-  typeTextActive: { color: '#FFFFFF' },
+  typeText: { fontSize: 14, fontWeight: '700' },
   photoRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 4 },
   avatarImg: { width: 54, height: 54, borderRadius: 27 },
   avatarPlaceholder: {
     width: 54,
     height: 54,
     borderRadius: 27,
-    backgroundColor: '#CCFBF1',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  photoTitle: { fontSize: 14.5, fontWeight: '700', color: '#0F172A' },
-  photoSub: { fontSize: 12, color: '#64748B', marginTop: 2 },
+  photoTitle: { fontSize: 14.5, fontWeight: '700' },
+  photoSub: { fontSize: 12, marginTop: 2 },
   labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  fieldLabel: { fontSize: 12.5, fontWeight: '700', color: '#475569', marginTop: 4 },
-  threeWaysLink: { fontSize: 12.5, fontWeight: '700', color: '#0F766E' },
+  fieldLabel: { fontSize: 12.5, fontWeight: '700', marginTop: 4 },
+  threeWaysLink: { fontSize: 12.5, fontWeight: '700' },
   input: {
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    borderRadius: 12,
+    borderWidth: 1,
+    borderRadius: borderRadius.md,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 15,
-    color: '#0F172A',
-    backgroundColor: '#F8FAFC',
   },
-  inputInvalid: { borderColor: '#EF4444', backgroundColor: '#FEF2F2' },
   multiline: { minHeight: 68, textAlignVertical: 'top' },
   phoneRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   labelPill: {
     paddingHorizontal: 10,
     paddingVertical: 10,
     borderRadius: 10,
-    backgroundColor: '#F0FDFA',
     borderWidth: 1,
-    borderColor: '#99F6E4',
   },
-  labelPillText: { fontSize: 12, fontWeight: '700', color: '#0F766E', textTransform: 'capitalize' },
-  errorText: { fontSize: 12, color: '#DC2626', fontWeight: '600' },
+  labelPillText: { fontSize: 12, fontWeight: '700', textTransform: 'capitalize' },
+  errorText: { fontSize: 12, fontWeight: '600' },
   addPhoneBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6 },
-  addPhoneText: { fontSize: 13, fontWeight: '700', color: '#0F766E' },
+  addPhoneText: { fontSize: 13, fontWeight: '700' },
   pinBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#CCFBF1',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 10,
   },
-  pinBtnText: { fontSize: 12, fontWeight: '700', color: '#0F766E' },
-  gpsText: { fontSize: 11.5, color: '#0F766E', fontWeight: '600' },
+  pinBtnText: { fontSize: 12, fontWeight: '700' },
+  gpsText: { fontSize: 11.5, fontWeight: '600' },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   primarySaveBtn: {
-    backgroundColor: '#0F766E',
     paddingVertical: 16,
-    borderRadius: 16,
+    borderRadius: borderRadius.lg,
     alignItems: 'center',
   },
   primarySaveText: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },

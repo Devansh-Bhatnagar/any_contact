@@ -29,6 +29,8 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -64,7 +66,9 @@ class CardScannerActivity : AppCompatActivity() {
     private var camera: Camera? = null
     private lateinit var cameraExecutor: ExecutorService
     private val qrHandled = AtomicBoolean(false)
+    private val isDestroyedFlag = AtomicBoolean(false)
     private var lastFrameCheckMs = 0L
+    private var insetBottomPx = 0
 
     private val barcodeScanner by lazy {
         val options = BarcodeScannerOptions.Builder()
@@ -193,7 +197,7 @@ class CardScannerActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             setPadding(dp(16), dp(8), dp(16), dp(8))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#AA0F766E"))
+                setColor(Color.parseColor("#AA1E60F2"))
                 cornerRadius = dp(20).toFloat()
             }
         }
@@ -274,14 +278,14 @@ class CardScannerActivity : AppCompatActivity() {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(Color.WHITE)
-                setStroke(dp(5), Color.parseColor("#14B8A6"))
+                setStroke(dp(5), Color.parseColor("#1E60F2"))
             }
             setOnClickListener { captureCardPhoto() }
         }
 
         val spacerRight = TextView(this).apply {
             text = "Auto OCR"
-            setTextColor(Color.parseColor("#CCFBF1"))
+            setTextColor(Color.parseColor("#DBEAFE"))
             textSize = 12f
             gravity = Gravity.CENTER
             setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -303,6 +307,20 @@ class CardScannerActivity : AppCompatActivity() {
             )
         )
 
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val sysBars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            topBar.setPadding(dp(16), sysBars.top + dp(10), dp(16), dp(12))
+            bottomPanel.setPadding(dp(20), dp(14), dp(20), sysBars.bottom + dp(18))
+            insetBottomPx = sysBars.bottom
+            (statusPill.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+                lp.bottomMargin = dp(152) + sysBars.bottom
+                statusPill.layoutParams = lp
+            }
+            insets
+        }
+
         setContentView(root)
         updateModeUi()
     }
@@ -322,29 +340,34 @@ class CardScannerActivity : AppCompatActivity() {
             "Align visiting card or shop board inside frame"
         }
 
-        val frameWidth = if (isQr) dp(240) else dp(320)
-        val frameHeight = if (isQr) dp(240) else dp(195)
+        val screenW = resources.displayMetrics.widthPixels
+        val frameWidth = if (isQr) {
+            minOf(dp(240), (screenW * 0.72f).toInt())
+        } else {
+            minOf(dp(320), (screenW * 0.86f).toInt())
+        }
+        val frameHeight = if (isQr) frameWidth else (frameWidth * 0.61f).toInt()
         frameBox.layoutParams = FrameLayout.LayoutParams(
             frameWidth,
             frameHeight,
             Gravity.CENTER
         ).apply {
-            bottomMargin = dp(35)
+            bottomMargin = dp(35) + (insetBottomPx / 2)
         }
         frameBox.background = GradientDrawable().apply {
             setColor(Color.TRANSPARENT)
-            setStroke(dp(3), Color.parseColor("#14B8A6"))
+            setStroke(dp(3), Color.parseColor("#3B82F6"))
             cornerRadius = dp(14).toFloat()
         }
 
         modeCardBtn.background = GradientDrawable().apply {
-            setColor(if (!isQr) Color.parseColor("#0F766E") else Color.parseColor("#33FFFFFF"))
+            setColor(if (!isQr) Color.parseColor("#1E60F2") else Color.parseColor("#33FFFFFF"))
             cornerRadius = dp(16).toFloat()
         }
         modeCardBtn.setTextColor(Color.WHITE)
 
         modeQrBtn.background = GradientDrawable().apply {
-            setColor(if (isQr) Color.parseColor("#0F766E") else Color.parseColor("#33FFFFFF"))
+            setColor(if (isQr) Color.parseColor("#1E60F2") else Color.parseColor("#33FFFFFF"))
             cornerRadius = dp(16).toFloat()
         }
         modeQrBtn.setTextColor(Color.WHITE)
@@ -353,33 +376,66 @@ class CardScannerActivity : AppCompatActivity() {
     private fun startCamera() {
         val cameraProviderFuture = ProcessCameraProvider.getInstance(this)
         cameraProviderFuture.addListener({
-            val cameraProvider = cameraProviderFuture.get()
-
-            val preview = Preview.Builder().build().also {
-                it.surfaceProvider = previewView.surfaceProvider
-            }
-
-            imageCapture = ImageCapture.Builder()
-                .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
-                .build()
-
-            val imageAnalysis = ImageAnalysis.Builder()
-                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                .build()
-
-            imageAnalysis.setAnalyzer(cameraExecutor) { imageProxy ->
-                analyzeFrame(imageProxy)
-            }
-
+            if (isDestroyedFlag.get() || isFinishing || isDestroyed) return@addListener
             try {
+                val cameraProvider = cameraProviderFuture.get()
+
+                val preview = Preview.Builder().build().also {
+                    it.surfaceProvider = previewView.surfaceProvider
+                }
+
+                imageCapture = ImageCapture.Builder()
+                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+                    .build()
+
+                val imageAnalysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
+
+                imageAnalysis.setAnalyzer(cameraExecutor) { imageProxy ->
+                    analyzeFrame(imageProxy)
+                }
+
+                val selector = when {
+                    cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) ->
+                        CameraSelector.DEFAULT_BACK_CAMERA
+                    cameraProvider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) ->
+                        CameraSelector.DEFAULT_FRONT_CAMERA
+                    else -> null
+                }
+                if (selector == null) {
+                    Toast.makeText(this, "No camera found on this device", Toast.LENGTH_SHORT).show()
+                    setResult(Activity.RESULT_CANCELED)
+                    finish()
+                    return@addListener
+                }
+
                 cameraProvider.unbindAll()
                 camera = cameraProvider.bindToLifecycle(
                     this,
-                    CameraSelector.DEFAULT_BACK_CAMERA,
+                    selector,
                     preview,
                     imageCapture,
                     imageAnalysis
                 )
+                val hasFlash = camera?.cameraInfo?.hasFlashUnit() == true
+                torchBtn.visibility = if (hasFlash) View.VISIBLE else View.GONE
+                // Trigger initial center focus so visiting card text is sharp right away
+                previewView.post {
+                    if (isDestroyedFlag.get() || isFinishing) return@post
+                    try {
+                        val cx = previewView.width / 2f
+                        val cy = previewView.height / 2f
+                        if (cx > 0f && cy > 0f) {
+                            val pt = previewView.meteringPointFactory.createPoint(cx, cy)
+                            val action = FocusMeteringAction.Builder(pt)
+                                .setAutoCancelDuration(3, java.util.concurrent.TimeUnit.SECONDS)
+                                .build()
+                            camera?.cameraControl?.startFocusAndMetering(action)
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
             } catch (e: Exception) {
                 Toast.makeText(this, "Camera failed to start: ${e.message}", Toast.LENGTH_SHORT).show()
             }
@@ -388,6 +444,10 @@ class CardScannerActivity : AppCompatActivity() {
 
     @androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
     private fun analyzeFrame(imageProxy: ImageProxy) {
+        if (isDestroyedFlag.get()) {
+            imageProxy.close()
+            return
+        }
         val now = System.currentTimeMillis()
         if (scanMode == "qr" && !qrHandled.get()) {
             val mediaImage = imageProxy.image
@@ -431,6 +491,7 @@ class CardScannerActivity : AppCompatActivity() {
                 }
                 val meanLuma = if (count > 0) sum.toDouble() / count else 128.0
                 runOnUiThread {
+                    if (isDestroyedFlag.get()) return@runOnUiThread
                     if (meanLuma < 45.0 && !isTorchOn) {
                         statusPill.text = "Low light — tap ⚡ Flash or move to brighter spot"
                     } else {
@@ -441,6 +502,21 @@ class CardScannerActivity : AppCompatActivity() {
             }
         }
         imageProxy.close()
+    }
+
+    private fun decodeSampledForQuality(path: String, reqW: Int, reqH: Int): android.graphics.Bitmap? {
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, opts)
+        var inSample = 1
+        while (opts.outWidth / inSample > reqW * 2 || opts.outHeight / inSample > reqH * 2) {
+            inSample *= 2
+        }
+        val decOpts = BitmapFactory.Options().apply { inSampleSize = inSample }
+        return try {
+            BitmapFactory.decodeFile(path, decOpts)
+        } catch (_: OutOfMemoryError) {
+            null
+        }
     }
 
     private fun captureCardPhoto() {
@@ -454,7 +530,7 @@ class CardScannerActivity : AppCompatActivity() {
             ContextCompat.getMainExecutor(this),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                    val bmp = BitmapFactory.decodeFile(outFile.absolutePath)
+                    val bmp = decodeSampledForQuality(outFile.absolutePath, 320, 240)
                     val metrics = ScanContactsModule.computeImageQuality(bmp)
                     bmp?.recycle()
 
@@ -469,6 +545,7 @@ class CardScannerActivity : AppCompatActivity() {
                 }
 
                 override fun onError(exception: ImageCaptureException) {
+                    statusPill.text = "Align visiting card or shop board inside frame"
                     Toast.makeText(
                         this@CardScannerActivity,
                         "Capture failed. Hold steady and try again.",
@@ -497,6 +574,7 @@ class CardScannerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        isDestroyedFlag.set(true)
         super.onDestroy()
         try {
             cameraExecutor.shutdown()

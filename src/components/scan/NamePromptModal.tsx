@@ -10,6 +10,8 @@ import {
   Image,
 } from 'react-native';
 import { Icon } from '../common/Icon';
+import { useTheme } from '../../hooks/useTheme';
+import { borderRadius, shadows } from '../../theme/spacing';
 import { NameSource } from '../../features/contacts/types';
 import { startVoiceSpeechInput } from '../../features/capture/intake';
 import {
@@ -41,6 +43,7 @@ export const NamePromptModal: React.FC<NamePromptModalProps> = ({
   onClose,
   onResolved,
 }) => {
+  const { colors } = useTheme();
   const [mode, setMode] = useState<'choose' | 'type'>('choose');
   const [typedName, setTypedName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -120,19 +123,21 @@ export const NamePromptModal: React.FC<NamePromptModalProps> = ({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <View style={styles.card}>
+        <View style={[styles.card, shadows.floating, { backgroundColor: colors.surface }]}>
           <View style={styles.headerRow}>
-            <View style={styles.badge}>
-              <Icon name="phone" size={16} color="#0F766E" />
-              <Text style={styles.badgeText}>{phoneNumber || 'Number found'}</Text>
+            <View style={[styles.badge, { backgroundColor: colors.primaryLight }]}>
+              <Icon name="phone" size={15} color={colors.primary} />
+              <Text style={[styles.badgeText, { color: colors.primary }]}>
+                {phoneNumber || 'Number found'}
+              </Text>
             </View>
             <TouchableOpacity onPress={onClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Icon name="close" size={20} color="#64748B" />
+              <Icon name="close" size={20} color={colors.textTertiary} />
             </TouchableOpacity>
           </View>
 
-          <Text style={styles.title}>Only a Number Found</Text>
-          <Text style={styles.subtitle}>
+          <Text style={[styles.title, { color: colors.text }]}>Only a Number Found</Text>
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
             Choose 1 of 3 easy ways to label this contact (required to save):
           </Text>
 
@@ -143,22 +148,29 @@ export const NamePromptModal: React.FC<NamePromptModalProps> = ({
           {mode === 'type' ? (
             <View style={styles.typeBox}>
               <TextInput
-                style={styles.input}
+                style={[
+                  styles.input,
+                  {
+                    borderColor: colors.primary,
+                    color: colors.text,
+                    backgroundColor: colors.surfaceVariant,
+                  },
+                ]}
                 placeholder="Type person or shop name..."
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor={colors.textTertiary}
                 value={typedName}
                 onChangeText={setTypedName}
                 autoFocus
               />
               <View style={styles.typeActions}>
                 <TouchableOpacity
-                  style={[styles.actionBtn, styles.secondaryBtn]}
+                  style={[styles.actionBtn, { backgroundColor: colors.surfaceVariant }]}
                   onPress={() => setMode('choose')}
                 >
-                  <Text style={styles.secondaryText}>Back</Text>
+                  <Text style={[styles.secondaryText, { color: colors.textSecondary }]}>Back</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[styles.actionBtn, styles.primaryBtn]}
+                  style={[styles.actionBtn, { backgroundColor: colors.primary }]}
                   onPress={handleSubmitTyped}
                 >
                   <Text style={styles.primaryText}>Use Name</Text>
@@ -168,44 +180,59 @@ export const NamePromptModal: React.FC<NamePromptModalProps> = ({
           ) : (
             <View style={styles.bigButtonsCol}>
               <TouchableOpacity
-                style={[styles.bigChoice, { borderColor: '#0F766E' }]}
+                style={[
+                  styles.bigChoice,
+                  { borderColor: colors.border, backgroundColor: colors.surfaceElevated },
+                ]}
                 onPress={() => setMode('type')}
                 disabled={busy}
               >
-                <View style={[styles.choiceIcon, { backgroundColor: '#CCFBF1' }]}>
-                  <Icon name="type" size={22} color="#0F766E" />
+                <View style={[styles.choiceIcon, { backgroundColor: `${colors.primary}18` }]}>
+                  <Icon name="type" size={22} color={colors.primary} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.choiceTitle}>1. Type Name</Text>
-                  <Text style={styles.choiceSub}>Type the contact name on keyboard</Text>
+                  <Text style={[styles.choiceTitle, { color: colors.text }]}>1. Type Name</Text>
+                  <Text style={[styles.choiceSub, { color: colors.textSecondary }]}>
+                    Type the contact name on keyboard
+                  </Text>
                 </View>
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.bigChoice, { borderColor: '#14B8A6' }]}
+                style={[
+                  styles.bigChoice,
+                  { borderColor: colors.border, backgroundColor: colors.surfaceElevated },
+                ]}
                 onPress={handleSpeakName}
                 disabled={busy}
               >
-                <View style={[styles.choiceIcon, { backgroundColor: '#D1FAE5' }]}>
-                  <Icon name="mic" size={22} color="#059669" />
+                <View style={[styles.choiceIcon, { backgroundColor: `${colors.success}18` }]}>
+                  <Icon name="mic" size={22} color={colors.success} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.choiceTitle}>2. Speak Name</Text>
-                  <Text style={styles.choiceSub}>Say the name & the app writes it</Text>
+                  <Text style={[styles.choiceTitle, { color: colors.text }]}>2. Speak Name</Text>
+                  <Text style={[styles.choiceSub, { color: colors.textSecondary }]}>
+                    Say the name & the app writes it
+                  </Text>
                 </View>
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.bigChoice, { borderColor: '#EAB308' }]}
+                style={[
+                  styles.bigChoice,
+                  { borderColor: colors.border, backgroundColor: colors.surfaceElevated },
+                ]}
                 onPress={handlePhotoInPlaceOfName}
                 disabled={busy}
               >
-                <View style={[styles.choiceIcon, { backgroundColor: '#FEF9C3' }]}>
-                  <Icon name="camera" size={22} color="#CA8A04" />
+                <View style={[styles.choiceIcon, { backgroundColor: colors.bestieBackground }]}>
+                  <Icon name="camera" size={22} color={colors.bestie} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.choiceTitle}>3. Add Photo</Text>
-                  <Text style={styles.choiceSub}>Take or pick face photo instead of name</Text>
+                  <Text style={[styles.choiceTitle, { color: colors.text }]}>3. Add Photo</Text>
+                  <Text style={[styles.choiceSub, { color: colors.textSecondary }]}>
+                    Take or pick face photo instead of name
+                  </Text>
                 </View>
               </TouchableOpacity>
             </View>
@@ -219,13 +246,12 @@ export const NamePromptModal: React.FC<NamePromptModalProps> = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.6)',
+    backgroundColor: 'rgba(11, 17, 32, 0.65)',
     justifyContent: 'center',
     padding: 20,
   },
   card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 22,
+    borderRadius: borderRadius.xl,
     padding: 20,
     gap: 12,
   },
@@ -238,24 +264,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#F0FDFA',
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 12,
+    borderRadius: borderRadius.md,
   },
   badgeText: {
-    color: '#0F766E',
     fontWeight: '700',
     fontSize: 13,
   },
   title: {
     fontSize: 19,
     fontWeight: '800',
-    color: '#0F172A',
   },
   subtitle: {
     fontSize: 13.5,
-    color: '#475569',
     lineHeight: 19,
   },
   previewImg: {
@@ -272,9 +294,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 14,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    backgroundColor: '#FFFFFF',
+    borderRadius: borderRadius.lg,
+    borderWidth: 1,
     gap: 12,
   },
   choiceIcon: {
@@ -287,11 +308,9 @@ const styles = StyleSheet.create({
   choiceTitle: {
     fontSize: 15.5,
     fontWeight: '700',
-    color: '#0F172A',
   },
   choiceSub: {
     fontSize: 12.5,
-    color: '#64748B',
     marginTop: 2,
   },
   typeBox: {
@@ -300,12 +319,10 @@ const styles = StyleSheet.create({
   },
   input: {
     borderWidth: 1.5,
-    borderColor: '#0F766E',
-    borderRadius: 14,
+    borderRadius: borderRadius.md,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 16,
-    color: '#0F172A',
   },
   typeActions: {
     flexDirection: 'row',
@@ -314,22 +331,15 @@ const styles = StyleSheet.create({
   actionBtn: {
     flex: 1,
     paddingVertical: 13,
-    borderRadius: 14,
+    borderRadius: borderRadius.md,
     alignItems: 'center',
-  },
-  primaryBtn: {
-    backgroundColor: '#0F766E',
   },
   primaryText: {
     color: '#FFFFFF',
     fontWeight: '700',
     fontSize: 15,
   },
-  secondaryBtn: {
-    backgroundColor: '#F1F5F9',
-  },
   secondaryText: {
-    color: '#334155',
     fontWeight: '700',
     fontSize: 15,
   },

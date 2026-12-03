@@ -59,6 +59,10 @@ const MainTabs: React.FC = () => {
           height: tabHeight,
           paddingBottom: bottomInset,
           paddingTop: 8,
+          overflow: 'visible',
+        },
+        tabBarItemStyle: {
+          overflow: 'visible',
         },
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textTertiary,
@@ -114,9 +118,9 @@ const MainTabs: React.FC = () => {
               style={[
                 styles.centerDialerWrap,
                 {
-                  backgroundColor: focused ? '#0F766E' : '#14B8A6',
+                  backgroundColor: focused ? colors.primaryDark : colors.primary,
                   borderColor: colors.surface,
-                  shadowColor: '#0F766E',
+                  shadowColor: colors.primary,
                 },
                 focused && styles.centerDialerFocused,
               ]}
@@ -353,7 +357,7 @@ const styles = StyleSheet.create({
     borderWidth: 3.5,
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: -22,
+    marginTop: -18,
     elevation: 6,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.35,

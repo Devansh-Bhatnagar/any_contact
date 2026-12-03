@@ -146,6 +146,14 @@ class LocalDbModule(private val reactContext: ReactApplicationContext) :
         return String(plain, Charsets.UTF_8)
     }
 
+    private fun tryDecrypt(cipherBase64: String): String? {
+        return try {
+            decrypt(cipherBase64)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     @ReactMethod
     fun upsertContact(
         id: String,
@@ -205,12 +213,7 @@ class LocalDbModule(private val reactContext: ReactApplicationContext) :
                 val arr = Arguments.createArray()
                 cursor.use {
                     while (it.moveToNext()) {
-                        val enc = it.getString(0)
-                        val json = try {
-                            decrypt(enc)
-                        } catch (_: Exception) {
-                            enc
-                        }
+                        val json = tryDecrypt(it.getString(0)) ?: continue
                         val row = Arguments.createMap().apply {
                             putString("payloadJson", json)
                             putString("syncStatus", it.getString(1))
@@ -246,7 +249,7 @@ class LocalDbModule(private val reactContext: ReactApplicationContext) :
                 val arr = Arguments.createArray()
                 cursor.use {
                     while (it.moveToNext()) {
-                        val json = decrypt(it.getString(0))
+                        val json = tryDecrypt(it.getString(0)) ?: continue
                         arr.pushString(json)
                     }
                 }
@@ -320,10 +323,11 @@ class LocalDbModule(private val reactContext: ReactApplicationContext) :
                 val arr = Arguments.createArray()
                 cursor.use {
                     while (it.moveToNext()) {
+                        val json = tryDecrypt(it.getString(2)) ?: continue
                         arr.pushMap(Arguments.createMap().apply {
                             putString("id", it.getString(0))
                             putString("contactId", it.getString(1))
-                            putString("payloadJson", decrypt(it.getString(2)))
+                            putString("payloadJson", json)
                             putDouble("replacedAt", it.getLong(3).toDouble())
                         })
                     }
@@ -394,7 +398,7 @@ class LocalDbModule(private val reactContext: ReactApplicationContext) :
                 val cursor = db.query("secure_kv", arrayOf("v_enc"), "k = ?", arrayOf(key), null, null, null)
                 var value: String? = null
                 cursor.use {
-                    if (it.moveToFirst()) value = decrypt(it.getString(0))
+                    if (it.moveToFirst()) value = tryDecrypt(it.getString(0))
                 }
                 promise.resolve(value)
             } catch (e: Exception) {

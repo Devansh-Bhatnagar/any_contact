@@ -14,6 +14,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import { Icon } from '../components/common/Icon';
+import { useTheme } from '../hooks/useTheme';
+import { borderRadius, shadows } from '../theme/spacing';
 import { ScannedContact } from '../features/contacts/types';
 import { ScannedContactsRepository } from '../features/contacts/repository';
 import { formatPhoneForDisplay } from '../features/parser/phoneUtils';
@@ -23,6 +25,7 @@ export const ScanContactDetailScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const isFocused = useIsFocused();
+  const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const topPadding = Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 16);
 
@@ -37,8 +40,8 @@ export const ScanContactDetailScreen: React.FC = () => {
 
   if (!contact) {
     return (
-      <View style={styles.emptyWrap}>
-        <Text style={styles.emptyText}>Loading contact...</Text>
+      <View style={[styles.emptyWrap, { backgroundColor: colors.background }]}>
+        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>Loading contact...</Text>
       </View>
     );
   }
@@ -61,21 +64,31 @@ export const ScanContactDetailScreen: React.FC = () => {
   };
 
   return (
-    <View style={styles.container}>
-      <View style={[styles.header, { paddingTop: topPadding + 8 }]}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+      <View
+        style={[
+          styles.header,
+          {
+            paddingTop: topPadding + 8,
+            backgroundColor: colors.surface,
+            borderBottomColor: colors.divider,
+          },
+        ]}
+      >
         <TouchableOpacity onPress={() => navigation.goBack()} style={{ padding: 6 }}>
-          <Icon name="arrow-left" size={22} color="#0F172A" />
+          <Icon name="arrow-left" size={22} color={colors.text} />
         </TouchableOpacity>
-        <View style={styles.syncBadge}>
+        <View style={[styles.syncBadge, { backgroundColor: colors.surfaceVariant }]}>
           <Icon
             name={contact.syncStatus === 'synced' ? 'check-circle' : 'clock'}
             size={14}
-            color={contact.syncStatus === 'synced' ? '#059669' : '#D97706'}
+            color={contact.syncStatus === 'synced' ? colors.success : colors.warning}
           />
           <Text
             style={[
               styles.syncText,
-              { color: contact.syncStatus === 'synced' ? '#059669' : '#D97706' },
+              { color: contact.syncStatus === 'synced' ? colors.success : colors.warning },
             ]}
           >
             {contact.syncStatus === 'synced' ? 'Synced' : 'Pending backup'}
@@ -108,53 +121,73 @@ export const ScanContactDetailScreen: React.FC = () => {
             }
             style={{ padding: 6 }}
           >
-            <Icon name="edit" size={20} color="#0F766E" />
+            <Icon name="edit" size={20} color={colors.primary} />
           </TouchableOpacity>
           <TouchableOpacity onPress={handleDelete} style={{ padding: 6 }}>
-            <Icon name="trash" size={20} color="#EF4444" />
+            <Icon name="trash" size={20} color={colors.error} />
           </TouchableOpacity>
         </View>
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={styles.heroCard}>
+        <View
+          style={[
+            styles.heroCard,
+            shadows.subtle,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
           {contact.photoUrl ? (
             <Image source={{ uri: contact.photoUrl }} style={styles.avatar} />
           ) : (
-            <View style={styles.avatarFallback}>
-              <Text style={styles.avatarInitial}>
+            <View style={[styles.avatarFallback, { backgroundColor: colors.primaryLight }]}>
+              <Text style={[styles.avatarInitial, { color: colors.primary }]}>
                 {(contact.name || contact.company || '?').charAt(0).toUpperCase()}
               </Text>
             </View>
           )}
-          <Text style={styles.name}>{contact.name || contact.company || 'Unnamed Contact'}</Text>
+          <Text style={[styles.name, { color: colors.text }]}>
+            {contact.name || contact.company || 'Unnamed Contact'}
+          </Text>
           {contact.designation || contact.company ? (
-            <Text style={styles.role}>
+            <Text style={[styles.role, { color: colors.textSecondary }]}>
               {[contact.designation, contact.company].filter(Boolean).join(' • ')}
             </Text>
           ) : null}
 
           <View style={styles.tagRow}>
-            <View style={styles.tagChip}>
-              <Text style={styles.tagText}>
+            <View
+              style={[
+                styles.tagChip,
+                { backgroundColor: colors.primaryLight, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.tagText, { color: colors.primary }]}>
                 {contact.type === 'personal' ? 'Personal' : 'Business'}
               </Text>
             </View>
-            <View style={styles.tagChip}>
-              <Text style={styles.tagText}>Via {contact.source}</Text>
+            <View
+              style={[
+                styles.tagChip,
+                { backgroundColor: colors.primaryLight, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.tagText, { color: colors.primary }]}>
+                Via {contact.source}
+              </Text>
             </View>
           </View>
 
           <View style={styles.quickRow}>
             <TouchableOpacity
-              style={styles.quickBtn}
+              style={[styles.quickBtn, { backgroundColor: colors.primary }]}
               onPress={() => primaryPhone && Linking.openURL(`tel:${primaryPhone}`)}
             >
               <Icon name="phone" size={20} color="#FFFFFF" />
               <Text style={styles.quickBtnText}>Call</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.quickBtn, { backgroundColor: '#16A34A' }]}
+              style={[styles.quickBtn, { backgroundColor: colors.call }]}
               onPress={() =>
                 primaryPhone &&
                 Linking.openURL(`https://wa.me/${primaryPhone.replace(/\D/g, '')}`)
@@ -164,7 +197,7 @@ export const ScanContactDetailScreen: React.FC = () => {
               <Text style={styles.quickBtnText}>WhatsApp</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.quickBtn, { backgroundColor: '#0284C7' }]}
+              style={[styles.quickBtn, { backgroundColor: colors.directions }]}
               onPress={() => navigation.navigate('ContactQRView', { contact })}
             >
               <Icon name="qr-code" size={20} color="#FFFFFF" />
@@ -173,18 +206,26 @@ export const ScanContactDetailScreen: React.FC = () => {
           </View>
         </View>
 
-        <View style={styles.infoCard}>
-          <Text style={styles.sectionTitle}>Phone Numbers</Text>
+        <View
+          style={[
+            styles.infoCard,
+            shadows.subtle,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>Phone Numbers</Text>
           {contact.phones.map((p, idx) => (
             <TouchableOpacity
               key={idx}
               style={styles.infoRow}
               onPress={() => Linking.openURL(`tel:${p.number}`)}
             >
-              <Icon name="phone" size={18} color="#0F766E" />
+              <Icon name="phone" size={18} color={colors.primary} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.infoVal}>{formatPhoneForDisplay(p.number)}</Text>
-                <Text style={styles.infoSub}>
+                <Text style={[styles.infoVal, { color: colors.text }]}>
+                  {formatPhoneForDisplay(p.number)}
+                </Text>
+                <Text style={[styles.infoSub, { color: colors.textSecondary }]}>
                   {p.label.toUpperCase()}
                   {p.primary ? ' • Primary' : ''}
                 </Text>
@@ -194,16 +235,22 @@ export const ScanContactDetailScreen: React.FC = () => {
         </View>
 
         {contact.emails.length > 0 || contact.address?.text || contact.links.length > 0 ? (
-          <View style={styles.infoCard}>
-            <Text style={styles.sectionTitle}>Details</Text>
+          <View
+            style={[
+              styles.infoCard,
+              shadows.subtle,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>Details</Text>
             {contact.emails.map((e, idx) => (
               <TouchableOpacity
                 key={idx}
                 style={styles.infoRow}
                 onPress={() => Linking.openURL(`mailto:${e.address}`)}
               >
-                <Icon name="mail" size={18} color="#0F766E" />
-                <Text style={styles.infoVal}>{e.address}</Text>
+                <Icon name="mail" size={18} color={colors.primary} />
+                <Text style={[styles.infoVal, { color: colors.text }]}>{e.address}</Text>
               </TouchableOpacity>
             ))}
 
@@ -218,8 +265,10 @@ export const ScanContactDetailScreen: React.FC = () => {
                   Linking.openURL(`https://maps.google.com/?q=${q}`);
                 }}
               >
-                <Icon name="map-pin" size={18} color="#0F766E" />
-                <Text style={[styles.infoVal, { flex: 1 }]}>{contact.address.text}</Text>
+                <Icon name="map-pin" size={18} color={colors.primary} />
+                <Text style={[styles.infoVal, { flex: 1, color: colors.text }]}>
+                  {contact.address.text}
+                </Text>
               </TouchableOpacity>
             ) : null}
 
@@ -229,17 +278,23 @@ export const ScanContactDetailScreen: React.FC = () => {
                 style={styles.infoRow}
                 onPress={() => Linking.openURL(l.url)}
               >
-                <Icon name="globe" size={18} color="#0F766E" />
-                <Text style={[styles.infoVal, { color: '#0284C7', flex: 1 }]}>{l.url}</Text>
+                <Icon name="globe" size={18} color={colors.primary} />
+                <Text style={[styles.infoVal, { color: colors.primary, flex: 1 }]}>{l.url}</Text>
               </TouchableOpacity>
             ))}
           </View>
         ) : null}
 
         {contact.notes ? (
-          <View style={styles.infoCard}>
-            <Text style={styles.sectionTitle}>Notes</Text>
-            <Text style={styles.notesText}>{contact.notes}</Text>
+          <View
+            style={[
+              styles.infoCard,
+              shadows.subtle,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>Notes</Text>
+            <Text style={[styles.notesText, { color: colors.textSecondary }]}>{contact.notes}</Text>
           </View>
         ) : null}
       </ScrollView>
@@ -248,24 +303,21 @@ export const ScanContactDetailScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
+  container: { flex: 1 },
   emptyWrap: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  emptyText: { fontSize: 15, color: '#64748B' },
+  emptyText: { fontSize: 15 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 14,
     paddingBottom: 12,
-    backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
   },
   syncBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: '#F1F5F9',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 12,
@@ -274,57 +326,49 @@ const styles = StyleSheet.create({
   headerActions: { flexDirection: 'row', gap: 4 },
   scrollContent: { padding: 16, gap: 14 },
   heroCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 22,
+    borderRadius: borderRadius.xl,
     padding: 20,
     alignItems: 'center',
     gap: 8,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
   },
   avatar: { width: 84, height: 84, borderRadius: 42 },
   avatarFallback: {
     width: 84,
     height: 84,
     borderRadius: 42,
-    backgroundColor: '#CCFBF1',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarInitial: { fontSize: 34, fontWeight: '800', color: '#0F766E' },
-  name: { fontSize: 21, fontWeight: '800', color: '#0F172A', textAlign: 'center' },
-  role: { fontSize: 14, color: '#475569', textAlign: 'center' },
+  avatarInitial: { fontSize: 34, fontWeight: '800' },
+  name: { fontSize: 21, fontWeight: '800', textAlign: 'center' },
+  role: { fontSize: 14, textAlign: 'center' },
   tagRow: { flexDirection: 'row', gap: 8, marginTop: 2 },
   tagChip: {
-    backgroundColor: '#F0FDFA',
     borderWidth: 1,
-    borderColor: '#99F6E4',
     paddingHorizontal: 10,
     paddingVertical: 3,
     borderRadius: 10,
   },
-  tagText: { fontSize: 11.5, fontWeight: '700', color: '#0F766E', textTransform: 'capitalize' },
+  tagText: { fontSize: 11.5, fontWeight: '700', textTransform: 'capitalize' },
   quickRow: { flexDirection: 'row', gap: 10, marginTop: 10, width: '100%' },
   quickBtn: {
     flex: 1,
-    backgroundColor: '#0F766E',
     paddingVertical: 11,
-    borderRadius: 14,
+    borderRadius: borderRadius.md,
     alignItems: 'center',
     gap: 4,
   },
   quickBtnText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' },
   infoCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
+    borderRadius: borderRadius.lg,
     padding: 16,
     gap: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
   },
-  sectionTitle: { fontSize: 13, fontWeight: '800', color: '#64748B', textTransform: 'uppercase' },
+  sectionTitle: { fontSize: 13, fontWeight: '800', textTransform: 'uppercase' },
   infoRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  infoVal: { fontSize: 15, fontWeight: '600', color: '#0F172A' },
-  infoSub: { fontSize: 11.5, color: '#64748B', marginTop: 1 },
-  notesText: { fontSize: 14, color: '#334155', lineHeight: 20 },
+  infoVal: { fontSize: 15, fontWeight: '600' },
+  infoSub: { fontSize: 11.5, marginTop: 1 },
+  notesText: { fontSize: 14, lineHeight: 20 },
 });

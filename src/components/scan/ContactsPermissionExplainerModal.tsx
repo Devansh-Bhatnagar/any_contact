@@ -1,6 +1,8 @@
 import React from 'react';
 import { Modal, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Icon } from '../common/Icon';
+import { useTheme } from '../../hooks/useTheme';
+import { borderRadius, shadows } from '../../theme/spacing';
 import en from '../../i18n/en.json';
 import te from '../../i18n/te.json';
 
@@ -13,30 +15,49 @@ interface ContactsPermissionExplainerModalProps {
 export const ContactsPermissionExplainerModal: React.FC<
   ContactsPermissionExplainerModalProps
 > = ({ visible, onAllow, onLater }) => {
+  const { colors } = useTheme();
+
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onLater}>
       <View style={styles.overlay}>
-        <View style={styles.card}>
-          <View style={styles.iconCircle}>
-            <Icon name="shield" size={28} color="#0F766E" />
+        <View style={[styles.card, shadows.floating, { backgroundColor: colors.surface }]}>
+          <View style={[styles.iconCircle, { backgroundColor: colors.primaryLight }]}>
+            <Icon name="shield" size={28} color={colors.primary} />
           </View>
 
-          <Text style={styles.title}>{en.permissions.contactsTitle}</Text>
-          <Text style={styles.teTitle}>{te.permissions.contactsTitle}</Text>
+          <Text style={[styles.title, { color: colors.text }]}>{en.permissions.contactsTitle}</Text>
+          <Text style={[styles.teTitle, { color: colors.primary }]}>
+            {te.permissions.contactsTitle}
+          </Text>
 
-          <Text style={styles.body}>{en.permissions.contactsBody}</Text>
-          <View style={styles.teBox}>
-            <Text style={styles.teBody}>{te.permissions.contactsBody}</Text>
+          <Text style={[styles.body, { color: colors.textSecondary }]}>
+            {en.permissions.contactsBody}
+          </Text>
+          <View
+            style={[
+              styles.teBox,
+              { backgroundColor: colors.primaryLight, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.teBody, { color: colors.text }]}>
+              {te.permissions.contactsBody}
+            </Text>
           </View>
 
-          <TouchableOpacity style={styles.allowBtn} onPress={onAllow} activeOpacity={0.85}>
+          <TouchableOpacity
+            style={[styles.allowBtn, { backgroundColor: colors.primary }]}
+            onPress={onAllow}
+            activeOpacity={0.85}
+          >
             <Text style={styles.allowText}>
               {en.permissions.allowBtn} / {te.permissions.allowBtn}
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.laterBtn} onPress={onLater} activeOpacity={0.7}>
-            <Text style={styles.laterText}>{en.permissions.laterBtn}</Text>
+            <Text style={[styles.laterText, { color: colors.textTertiary }]}>
+              {en.permissions.laterBtn}
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -47,13 +68,12 @@ export const ContactsPermissionExplainerModal: React.FC<
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    backgroundColor: 'rgba(11, 17, 32, 0.68)',
     justifyContent: 'center',
     padding: 20,
   },
   card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 22,
+    borderRadius: borderRadius.xl,
     padding: 22,
     gap: 10,
   },
@@ -61,7 +81,6 @@ const styles = StyleSheet.create({
     width: 54,
     height: 54,
     borderRadius: 27,
-    backgroundColor: '#CCFBF1',
     alignItems: 'center',
     justifyContent: 'center',
     alignSelf: 'center',
@@ -69,36 +88,29 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#0F172A',
     textAlign: 'center',
   },
   teTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#0F766E',
     textAlign: 'center',
   },
   body: {
     fontSize: 13.5,
-    color: '#334155',
     lineHeight: 19,
   },
   teBox: {
-    backgroundColor: '#F0FDFA',
     padding: 12,
-    borderRadius: 12,
+    borderRadius: borderRadius.md,
     borderWidth: 1,
-    borderColor: '#99F6E4',
   },
   teBody: {
     fontSize: 13,
-    color: '#115E59',
     lineHeight: 19,
   },
   allowBtn: {
-    backgroundColor: '#0F766E',
     paddingVertical: 14,
-    borderRadius: 14,
+    borderRadius: borderRadius.md,
     alignItems: 'center',
     marginTop: 6,
   },
@@ -112,7 +124,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   laterText: {
-    color: '#64748B',
     fontWeight: '600',
     fontSize: 13,
   },

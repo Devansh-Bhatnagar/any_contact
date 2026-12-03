@@ -13,6 +13,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { Icon } from '../components/common/Icon';
+import { useTheme } from '../hooks/useTheme';
+import { borderRadius, shadows } from '../theme/spacing';
 import { BigButton } from '../components/scan/BigButton';
 import { ContactsPermissionExplainerModal } from '../components/scan/ContactsPermissionExplainerModal';
 import {
@@ -55,6 +57,7 @@ const TARGET_FIELDS: ExcelTargetField[] = [
 export const ImportContactsScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
+  const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const topPadding = Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 16);
 
@@ -95,7 +98,6 @@ export const ImportContactsScreen: React.FC = () => {
         return;
       }
 
-      // Excel or CSV
       const isCsv = file.name.toLowerCase().endsWith('.csv') && !!file.text;
       const sheet = parseExcelWorkbook(isCsv ? file.text! : file.base64, !isCsv);
       if (sheet.rows.length === 0) {
@@ -264,51 +266,74 @@ export const ImportContactsScreen: React.FC = () => {
   };
 
   return (
-    <View style={styles.container}>
-      <View style={[styles.header, { paddingTop: topPadding + 8 }]}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+      <View
+        style={[
+          styles.header,
+          {
+            paddingTop: topPadding + 8,
+            backgroundColor: colors.surface,
+            borderBottomColor: colors.divider,
+          },
+        ]}
+      >
         <TouchableOpacity onPress={() => navigation.goBack()} style={{ padding: 6 }}>
-          <Icon name="arrow-left" size={22} color="#0F172A" />
+          <Icon name="arrow-left" size={22} color={colors.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Import, Links, NFC & Location</Text>
+        <Text style={[styles.headerTitle, { color: colors.text }]}>
+          Import, Links, NFC & Location
+        </Text>
         <View style={{ width: 34 }} />
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         {excelSheet ? (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>
+          <View
+            style={[
+              styles.card,
+              shadows.subtle,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.cardTitle, { color: colors.text }]}>
               Map Excel Columns ({excelSheet.rows.length} rows)
             </Text>
             {excelSheet.truncated ? (
-              <Text style={styles.warnText}>
+              <Text style={[styles.warnText, { color: colors.warning }]}>
                 File exceeded 5,000 rows; importing first 5,000 rows.
               </Text>
             ) : null}
             {excelSheet.headers.map((header) => {
               const current = columnMap[header] || 'ignore';
               return (
-                <View key={header} style={styles.mapRow}>
+                <View
+                  key={header}
+                  style={[styles.mapRow, { borderBottomColor: colors.divider }]}
+                >
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.colHeader}>{header}</Text>
-                    <Text style={styles.colSample} numberOfLines={1}>
+                    <Text style={[styles.colHeader, { color: colors.text }]}>{header}</Text>
+                    <Text style={[styles.colSample, { color: colors.textSecondary }]} numberOfLines={1}>
                       e.g. {excelSheet.rows[0]?.[header] || '—'}
                     </Text>
                   </View>
                   <TouchableOpacity
-                    style={styles.mapCycleBtn}
+                    style={[styles.mapCycleBtn, { backgroundColor: colors.primaryLight }]}
                     onPress={() => {
                       const next =
                         TARGET_FIELDS[(TARGET_FIELDS.indexOf(current) + 1) % TARGET_FIELDS.length];
                       setColumnMap({ ...columnMap, [header]: next });
                     }}
                   >
-                    <Text style={styles.mapCycleText}>{current.toUpperCase()}</Text>
+                    <Text style={[styles.mapCycleText, { color: colors.primary }]}>
+                      {current.toUpperCase()}
+                    </Text>
                   </TouchableOpacity>
                 </View>
               );
             })}
             <TouchableOpacity
-              style={styles.primaryBtn}
+              style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
               onPress={handleConfirmExcelImport}
               disabled={busy}
             >
@@ -319,8 +344,16 @@ export const ImportContactsScreen: React.FC = () => {
           </View>
         ) : (
           <>
-            <View style={styles.card}>
-              <Text style={styles.cardTitle}>File & Phonebook Import</Text>
+            <View
+              style={[
+                styles.card,
+                shadows.subtle,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.cardTitle, { color: colors.text }]}>
+                File & Phonebook Import
+              </Text>
               <BigButton
                 title="Pick VCF, Excel (.xlsx), or CSV File"
                 subtitle="Bulk import up to 5,000 contacts with column mapping"
@@ -332,40 +365,66 @@ export const ImportContactsScreen: React.FC = () => {
                 title="Import Existing Phone Contacts"
                 subtitle="Reads phonebook & removes duplicates automatically"
                 icon="contacts"
-                color="#0284C7"
+                color={colors.primary}
                 onPress={() => setShowPhonePermExplainer(true)}
               />
             </View>
 
-            <View style={styles.card}>
-              <Text style={styles.cardTitle}>Paste Message, Number, or Social Link</Text>
+            <View
+              style={[
+                styles.card,
+                shadows.subtle,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.cardTitle, { color: colors.text }]}>
+                Paste Message, Number, or Social Link
+              </Text>
               <TextInput
-                style={styles.pasteInput}
+                style={[
+                  styles.pasteInput,
+                  {
+                    borderColor: colors.border,
+                    color: colors.text,
+                    backgroundColor: colors.surfaceVariant,
+                  },
+                ]}
                 value={pasteText}
                 onChangeText={setPasteText}
                 placeholder="Paste WhatsApp/SMS text, tel:+91..., or Instagram/LinkedIn profile URL..."
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor={colors.textTertiary}
                 multiline
               />
-              <TouchableOpacity style={styles.primaryBtn} onPress={handleParsePasteOrLink}>
+              <TouchableOpacity
+                style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
+                onPress={handleParsePasteOrLink}
+              >
                 <Text style={styles.primaryBtnText}>Extract & Review Contact</Text>
               </TouchableOpacity>
             </View>
 
-            <View style={styles.card}>
-              <Text style={styles.cardTitle}>NFC & Shop Location</Text>
+            <View
+              style={[
+                styles.card,
+                shadows.subtle,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.cardTitle, { color: colors.text }]}>
+                NFC & Shop Location
+              </Text>
               <BigButton
                 title="Tap Phone / NFC Card"
                 subtitle="Read NDEF vCard tag by tapping devices together"
                 icon="zap"
-                color="#7C3AED"
+                color={colors.directions}
                 onPress={handleNfcTap}
               />
               <BigButton
                 title="Save Shop GPS Pin & Address"
                 subtitle="Capture current map coordinates + street address"
                 icon="map-pin"
-                color="#D97706"
+                color={colors.warning}
                 loading={busy}
                 onPress={handleSaveShopLocation}
               />
@@ -384,43 +443,35 @@ export const ImportContactsScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
+  container: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 14,
     paddingBottom: 12,
-    backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
   },
-  headerTitle: { fontSize: 17, fontWeight: '800', color: '#0F172A' },
+  headerTitle: { fontSize: 17, fontWeight: '800' },
   scrollContent: { padding: 16, gap: 14 },
   card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
+    borderRadius: borderRadius.lg,
     padding: 16,
     gap: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
   },
-  cardTitle: { fontSize: 15, fontWeight: '800', color: '#0F172A' },
+  cardTitle: { fontSize: 15, fontWeight: '800' },
   pasteInput: {
-    borderWidth: 1.5,
-    borderColor: '#CBD5E1',
-    borderRadius: 12,
+    borderWidth: 1,
+    borderRadius: borderRadius.md,
     padding: 12,
     minHeight: 84,
     fontSize: 14.5,
-    color: '#0F172A',
     textAlignVertical: 'top',
-    backgroundColor: '#F8FAFC',
   },
   primaryBtn: {
-    backgroundColor: '#0F766E',
     paddingVertical: 14,
-    borderRadius: 14,
+    borderRadius: borderRadius.md,
     alignItems: 'center',
   },
   primaryBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
@@ -429,17 +480,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
     gap: 10,
   },
-  colHeader: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
-  colSample: { fontSize: 12, color: '#64748B' },
+  colHeader: { fontSize: 14, fontWeight: '700' },
+  colSample: { fontSize: 12 },
   mapCycleBtn: {
-    backgroundColor: '#CCFBF1',
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
   },
-  mapCycleText: { fontSize: 12, fontWeight: '800', color: '#0F766E' },
-  warnText: { fontSize: 12, color: '#D97706', fontWeight: '600' },
+  mapCycleText: { fontSize: 12, fontWeight: '800' },
+  warnText: { fontSize: 12, fontWeight: '600' },
 });

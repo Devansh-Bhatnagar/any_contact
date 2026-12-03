@@ -16,6 +16,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { Icon } from '../components/common/Icon';
+import { useTheme } from '../hooks/useTheme';
+import { borderRadius, shadows } from '../theme/spacing';
 import {
   RecentlyReplacedRecord,
   ScannedContact,
@@ -36,17 +38,17 @@ import {
   requestCameraPermission,
   requestMicrophonePermission,
 } from '../features/permissions/permissions';
-import { getTranslations, AppLanguage } from '../i18n';
+import { getTranslations } from '../i18n';
 import { formatPhoneForDisplay } from '../features/parser/phoneUtils';
 
 export const ScanContactsHubScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const isFocused = useIsFocused();
+  const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const topPadding = Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 16);
 
-  const [lang, setLang] = useState<AppLanguage>('en');
-  const t = getTranslations(lang);
+  const t = getTranslations('en');
 
   const [contacts, setContacts] = useState<ScannedContact[]>([]);
   const [recentlyReplaced, setRecentlyReplaced] = useState<RecentlyReplacedRecord[]>([]);
@@ -82,7 +84,6 @@ export const ScanContactsHubScreen: React.FC = () => {
     try {
       const outcome = await executeFreeOcrPipeline(imageUri, source);
 
-      // Handle blur / dark retry tips (after 2 failures, offer voice or typing)
       if (outcome.needsRetryTip && !outcome.draft.phones.length && !outcome.draft.name) {
         const nextFail = scanFailureCount + 1;
         setScanFailureCount(nextFail);
@@ -120,7 +121,6 @@ export const ScanContactsHubScreen: React.FC = () => {
 
       setScanFailureCount(0);
 
-      // Prompt Telugu reading pack if Telugu script detected & not downloaded
       if (outcome.needsTeluguPackPrompt) {
         Alert.alert(t.ocr.teluguPromptTitle, t.ocr.teluguPromptBody, [
           {
@@ -157,7 +157,6 @@ export const ScanContactsHubScreen: React.FC = () => {
         return;
       }
 
-      // Cloud fallback ONLY as last resort if both on-device engines failed and user agrees
       if (outcome.offerCloudFallback) {
         Alert.alert(t.ocr.cloudPromptTitle, t.ocr.cloudPromptBody, [
           {
@@ -256,6 +255,21 @@ export const ScanContactsHubScreen: React.FC = () => {
     }
   };
 
+  const captureWithVoiceLocale = async (locale: 'en-IN' | 'te-IN' | 'hi-IN') => {
+    try {
+      const spoken = await startVoiceSpeechInput(locale);
+      if (spoken) {
+        const draft = parseContactInput(spoken, 'voice');
+        navigation.navigate('ReviewScannedContact', { draft });
+      }
+    } catch (err: any) {
+      Alert.alert(
+        'Voice Recognition Unavailable',
+        err?.message || 'Speech recognition could not start on this device.'
+      );
+    }
+  };
+
   const handleVoiceCapture = async () => {
     const ok = await requestMicrophonePermission();
     if (!ok) {
@@ -265,33 +279,15 @@ export const ScanContactsHubScreen: React.FC = () => {
     Alert.alert('Choose Voice Language', 'Speak like: "Ramu, number 98480 12345"', [
       {
         text: 'English (India)',
-        onPress: async () => {
-          const spoken = await startVoiceSpeechInput('en-IN');
-          if (spoken) {
-            const draft = parseContactInput(spoken, 'voice');
-            navigation.navigate('ReviewScannedContact', { draft });
-          }
-        },
+        onPress: () => captureWithVoiceLocale('en-IN'),
       },
       {
         text: 'తెలుగు (Telugu)',
-        onPress: async () => {
-          const spoken = await startVoiceSpeechInput('te-IN');
-          if (spoken) {
-            const draft = parseContactInput(spoken, 'voice');
-            navigation.navigate('ReviewScannedContact', { draft });
-          }
-        },
+        onPress: () => captureWithVoiceLocale('te-IN'),
       },
       {
         text: 'हिंदी (Hindi)',
-        onPress: async () => {
-          const spoken = await startVoiceSpeechInput('hi-IN');
-          if (spoken) {
-            const draft = parseContactInput(spoken, 'voice');
-            navigation.navigate('ReviewScannedContact', { draft });
-          }
-        },
+        onPress: () => captureWithVoiceLocale('hi-IN'),
       },
       { text: 'Cancel', style: 'cancel' },
     ]);
@@ -312,9 +308,9 @@ export const ScanContactsHubScreen: React.FC = () => {
   }, [contacts, filter, search]);
 
   const METHODS = [
-    { key: 'camera', title: t.methods.camera, icon: 'camera', color: '#0F766E', onPress: handleCameraScan },
-    { key: 'voice', title: t.methods.voice, icon: 'mic', color: '#059669', onPress: handleVoiceCapture },
-    { key: 'gallery', title: t.methods.gallery, icon: 'image', color: '#0284C7', onPress: handleGalleryScan },
+    { key: 'camera', title: t.methods.camera, icon: 'camera', color: colors.primary, onPress: handleCameraScan },
+    { key: 'voice', title: t.methods.voice, icon: 'mic', color: colors.success, onPress: handleVoiceCapture },
+    { key: 'gallery', title: t.methods.gallery, icon: 'image', color: colors.directions, onPress: handleGalleryScan },
     {
       key: 'import',
       title: t.methods.import,
@@ -322,115 +318,116 @@ export const ScanContactsHubScreen: React.FC = () => {
       color: '#7C3AED',
       onPress: () => navigation.navigate('ImportContacts'),
     },
-    { key: 'qr', title: t.methods.qr, icon: 'qr-code', color: '#D97706', onPress: handleQrScan },
+    { key: 'qr', title: t.methods.qr, icon: 'qr-code', color: colors.warning, onPress: handleQrScan },
     {
       key: 'links',
       title: t.methods.links,
       icon: 'globe',
-      color: '#2563EB',
+      color: colors.primary,
       onPress: () => navigation.navigate('ImportContacts'),
     },
     {
       key: 'nfc',
       title: t.methods.nfc,
       icon: 'map-pin',
-      color: '#0D9488',
+      color: colors.success,
       onPress: () => navigation.navigate('ImportContacts'),
     },
   ];
 
   return (
-    <View style={styles.container}>
-      {/* Teal Branded Header */}
-      <View style={[styles.header, { paddingTop: topPadding + 10 }]}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+
+      {/* App-themed clean Header matching Contacts / Settings */}
+      <View
+        style={[
+          styles.header,
+          {
+            paddingTop: topPadding + 10,
+            backgroundColor: colors.surface,
+            borderBottomColor: colors.divider,
+          },
+        ]}
+      >
         {navigation.canGoBack() ? (
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-            <Icon name="arrow-left" size={22} color="#FFFFFF" />
+            <Icon name="arrow-left" size={22} color={colors.text} />
           </TouchableOpacity>
         ) : (
-          <View style={{ padding: 4 }}>
-            <Icon name="scan" size={22} color="#CCFBF1" />
+          <View style={[styles.headerLogoBadge, { backgroundColor: colors.primaryLight }]}>
+            <Icon name="scan" size={18} color={colors.primary} strokeWidth={2.4} />
           </View>
         )}
         <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitle}>{t.appTitle}</Text>
-          <Text style={styles.headerSub} numberOfLines={1}>
+          <Text style={[styles.headerTitle, { color: colors.text }]}>{t.appTitle}</Text>
+          <Text style={[styles.headerSub, { color: colors.textSecondary }]} numberOfLines={1}>
             {t.subtitle}
           </Text>
         </View>
-        <TouchableOpacity
-          style={styles.langPill}
-          onPress={() => setLang(lang === 'en' ? 'te' : 'en')}
-        >
-          <Text style={styles.langText}>{lang === 'en' ? 'తెలుగు' : 'EN'}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.syncHeaderBtn}
-          onPress={() => navigation.navigate('CloudBackupSync')}
-        >
-          <Icon name="refresh" size={18} color="#FFFFFF" />
-        </TouchableOpacity>
       </View>
 
       {processingLabel ? (
-        <View style={styles.processingBar}>
+        <View style={[styles.processingBar, { backgroundColor: colors.primary }]}>
           <ActivityIndicator size="small" color="#FFFFFF" />
           <Text style={styles.processingText}>{processingLabel}</Text>
         </View>
       ) : null}
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {showBackupBanner ? (
           <TouchableOpacity
-            style={styles.backupBanner}
+            style={[
+              styles.backupBanner,
+              { backgroundColor: colors.bestieBackground, borderColor: colors.warning },
+            ]}
             onPress={() => navigation.navigate('CloudBackupSync')}
           >
-            <Icon name="shield" size={18} color="#92400E" />
-            <Text style={styles.backupBannerText}>{t.sync.backupBanner}</Text>
+            <Icon name="shield" size={18} color={colors.warning} />
+            <Text style={[styles.backupBannerText, { color: colors.text }]}>
+              {t.sync.backupBanner}
+            </Text>
           </TouchableOpacity>
         ) : null}
 
-        {/* Primary Hero Action: Instant Card Scan */}
-        <TouchableOpacity style={styles.heroScanBtn} onPress={handleCameraScan} activeOpacity={0.85}>
-          <View style={styles.heroIconWrap}>
-            <Icon name="scan" size={28} color="#0F766E" strokeWidth={2.4} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.heroTitle}>Scan Visiting Card / Shop Board</Text>
-            <Text style={styles.heroSub}>
-              100% Free On-Device OCR • Auto-fills Name, Phone, Email, Company & Address
-            </Text>
-          </View>
-          <Icon name="chevron-right" size={22} color="#FFFFFF" />
-        </TouchableOpacity>
 
         {/* 7 Easy Ways Grid */}
-        <Text style={styles.sectionTitle}>7 Easy Ways to Save a Contact</Text>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>
+          7 Easy Ways to Save a Contact
+        </Text>
         <View style={styles.methodsGrid}>
           {METHODS.map((m) => (
             <TouchableOpacity
               key={m.key}
-              style={styles.methodTile}
+              style={[
+                styles.methodTile,
+                shadows.subtle,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
               onPress={m.onPress}
               activeOpacity={0.8}
             >
               <View style={[styles.methodIcon, { backgroundColor: `${m.color}18` }]}>
                 <Icon name={m.icon} size={20} color={m.color} strokeWidth={2.2} />
               </View>
-              <Text style={styles.methodTitle} numberOfLines={2}>
+              <Text style={[styles.methodTitle, { color: colors.text }]} numberOfLines={2}>
                 {m.title}
               </Text>
             </TouchableOpacity>
           ))}
           <TouchableOpacity
-            style={styles.methodTile}
+            style={[
+              styles.methodTile,
+              shadows.subtle,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
             onPress={() => navigation.navigate('ReviewScannedContact', {})}
             activeOpacity={0.8}
           >
-            <View style={[styles.methodIcon, { backgroundColor: '#F1F5F9' }]}>
-              <Icon name="plus" size={20} color="#334155" strokeWidth={2.2} />
+            <View style={[styles.methodIcon, { backgroundColor: colors.surfaceVariant }]}>
+              <Icon name="plus" size={20} color={colors.textSecondary} strokeWidth={2.2} />
             </View>
-            <Text style={styles.methodTitle} numberOfLines={2}>
+            <Text style={[styles.methodTitle, { color: colors.text }]} numberOfLines={2}>
               Manual Entry
             </Text>
           </TouchableOpacity>
@@ -438,62 +435,96 @@ export const ScanContactsHubScreen: React.FC = () => {
 
         {/* Saved Contacts Header + Search + Filters */}
         <View style={styles.savedHeaderRow}>
-          <Text style={styles.sectionTitle}>Saved Contacts ({filteredContacts.length})</Text>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>
+            Saved Contacts ({filteredContacts.length})
+          </Text>
           <TouchableOpacity
-            style={styles.gridToggleBtn}
+            style={[
+              styles.gridToggleBtn,
+              { backgroundColor: colors.primaryLight, borderColor: colors.border },
+            ]}
             onPress={() => setPhotoGridMode(!photoGridMode)}
           >
-            <Icon name={photoGridMode ? 'list' : 'grid'} size={16} color="#0F766E" />
-            <Text style={styles.gridToggleText}>
+            <Icon name={photoGridMode ? 'list' : 'grid'} size={16} color={colors.primary} />
+            <Text style={[styles.gridToggleText, { color: colors.primary }]}>
               {photoGridMode ? 'List' : 'Photo Tiles'}
             </Text>
           </TouchableOpacity>
         </View>
 
-        <View style={styles.searchWrap}>
-          <Icon name="search" size={18} color="#64748B" />
+        <View
+          style={[
+            styles.searchWrap,
+            { backgroundColor: colors.searchBackground, borderColor: colors.border },
+          ]}
+        >
+          <Icon name="search" size={18} color={colors.textTertiary} />
           <TextInput
-            style={styles.searchInput}
+            style={[styles.searchInput, { color: colors.text }]}
             value={search}
             onChangeText={setSearch}
             placeholder="Search saved cards, names, numbers..."
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={colors.textTertiary}
           />
         </View>
 
         <View style={styles.filterRow}>
-          {(['all', 'personal', 'business', 'replaced'] as const).map((f) => (
-            <TouchableOpacity
-              key={f}
-              style={[styles.filterChip, filter === f && styles.filterChipActive]}
-              onPress={() => setFilter(f)}
-            >
-              <Text style={[styles.filterText, filter === f && styles.filterTextActive]}>
-                {f === 'replaced'
-                  ? `Replaced (${recentlyReplaced.length})`
-                  : f.charAt(0).toUpperCase() + f.slice(1)}
-              </Text>
-            </TouchableOpacity>
-          ))}
+          {(['all', 'personal', 'business', 'replaced'] as const).map((f) => {
+            const active = filter === f;
+            return (
+              <TouchableOpacity
+                key={f}
+                style={[
+                  styles.filterChip,
+                  {
+                    backgroundColor: active
+                      ? colors.chipActiveBackground
+                      : colors.chipBackground,
+                  },
+                ]}
+                onPress={() => setFilter(f)}
+              >
+                <Text
+                  style={[
+                    styles.filterText,
+                    { color: active ? colors.chipActiveText : colors.chipText },
+                  ]}
+                >
+                  {f === 'replaced'
+                    ? `Replaced (${recentlyReplaced.length})`
+                    : f.charAt(0).toUpperCase() + f.slice(1)}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
 
         {filter === 'replaced' ? (
           recentlyReplaced.length === 0 ? (
-            <Text style={styles.emptyMsg}>No replaced contacts in the last 7 days.</Text>
+            <Text style={[styles.emptyMsg, { color: colors.textSecondary }]}>
+              No replaced contacts in the last 7 days.
+            </Text>
           ) : (
             recentlyReplaced.map((rec) => (
-              <View key={rec.id} style={styles.contactCard}>
+              <View
+                key={rec.id}
+                style={[
+                  styles.contactCard,
+                  shadows.subtle,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                ]}
+              >
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.contactName}>
+                  <Text style={[styles.contactName, { color: colors.text }]}>
                     {rec.contact.name || rec.contact.company || 'Unnamed'}
                   </Text>
-                  <Text style={styles.contactMeta}>
+                  <Text style={[styles.contactMeta, { color: colors.textSecondary }]}>
                     {rec.contact.phones[0]?.number || ''} • Replaced{' '}
                     {new Date(rec.replacedAt).toLocaleDateString()}
                   </Text>
                 </View>
                 <TouchableOpacity
-                  style={styles.restoreBtn}
+                  style={[styles.restoreBtn, { backgroundColor: colors.primary }]}
                   onPress={async () => {
                     await ScannedContactsRepository.saveNewOrUpdated({
                       name: rec.contact.name,
@@ -522,11 +553,21 @@ export const ScanContactsHubScreen: React.FC = () => {
             ))
           )
         ) : filteredContacts.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <Icon name="scan" size={32} color="#0F766E" />
-            <Text style={styles.emptyTitle}>No Scanned Contacts Yet</Text>
-            <Text style={styles.emptyMsg}>
-              Tap "Scan Visiting Card" or any of the 7 methods above to save offline in seconds.
+          <View
+            style={[
+              styles.emptyCard,
+              shadows.subtle,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <View style={[styles.emptyIconCircle, { backgroundColor: colors.primaryLight }]}>
+              <Icon name="scan" size={28} color={colors.primary} />
+            </View>
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>
+              No Scanned Contacts Yet
+            </Text>
+            <Text style={[styles.emptyMsg, { color: colors.textSecondary }]}>
+              Tap "Camera Scan" or any of the methods above to save offline in seconds.
             </Text>
           </View>
         ) : photoGridMode ? (
@@ -534,23 +575,27 @@ export const ScanContactsHubScreen: React.FC = () => {
             {filteredContacts.map((c) => (
               <TouchableOpacity
                 key={c.id}
-                style={styles.photoTile}
+                style={[
+                  styles.photoTile,
+                  shadows.subtle,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                ]}
                 onPress={() => navigation.navigate('ScanContactDetail', { contactId: c.id })}
               >
                 {c.photoUrl ? (
                   <Image source={{ uri: c.photoUrl }} style={styles.tilePhoto} />
                 ) : (
-                  <View style={styles.tilePlaceholder}>
-                    <Text style={styles.tileInitial}>
+                  <View style={[styles.tilePlaceholder, { backgroundColor: colors.primaryLight }]}>
+                    <Text style={[styles.tileInitial, { color: colors.primary }]}>
                       {(c.name || c.company || '?').charAt(0).toUpperCase()}
                     </Text>
                   </View>
                 )}
-                <Text style={styles.tileName} numberOfLines={1}>
+                <Text style={[styles.tileName, { color: colors.text }]} numberOfLines={1}>
                   {c.name || c.company || formatPhoneForDisplay(c.phones[0]?.number || '')}
                 </Text>
                 <TouchableOpacity
-                  style={styles.tileCallBtn}
+                  style={[styles.tileCallBtn, { backgroundColor: colors.call }]}
                   onPress={() =>
                     c.phones[0]?.number && Linking.openURL(`tel:${c.phones[0].number}`)
                   }
@@ -565,23 +610,27 @@ export const ScanContactsHubScreen: React.FC = () => {
           filteredContacts.map((c) => (
             <TouchableOpacity
               key={c.id}
-              style={styles.contactCard}
+              style={[
+                styles.contactCard,
+                shadows.subtle,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
               onPress={() => navigation.navigate('ScanContactDetail', { contactId: c.id })}
             >
               {c.photoUrl ? (
                 <Image source={{ uri: c.photoUrl }} style={styles.avatar} />
               ) : (
-                <View style={styles.avatarFallback}>
-                  <Text style={styles.avatarLetter}>
+                <View style={[styles.avatarFallback, { backgroundColor: colors.primaryLight }]}>
+                  <Text style={[styles.avatarLetter, { color: colors.primary }]}>
                     {(c.name || c.company || '?').charAt(0).toUpperCase()}
                   </Text>
                 </View>
               )}
               <View style={{ flex: 1 }}>
-                <Text style={styles.contactName} numberOfLines={1}>
+                <Text style={[styles.contactName, { color: colors.text }]} numberOfLines={1}>
                   {c.name || c.company || 'Unnamed'}
                 </Text>
-                <Text style={styles.contactMeta} numberOfLines={1}>
+                <Text style={[styles.contactMeta, { color: colors.textSecondary }]} numberOfLines={1}>
                   {formatPhoneForDisplay(c.phones[0]?.number || '')}
                   {c.company && c.name ? ` • ${c.company}` : ''}
                 </Text>
@@ -589,13 +638,13 @@ export const ScanContactsHubScreen: React.FC = () => {
               <Icon
                 name={c.syncStatus === 'synced' ? 'check-circle' : 'clock'}
                 size={16}
-                color={c.syncStatus === 'synced' ? '#10B981' : '#F59E0B'}
+                color={c.syncStatus === 'synced' ? colors.success : colors.warning}
               />
               <TouchableOpacity
-                style={styles.qrMiniBtn}
+                style={[styles.qrMiniBtn, { backgroundColor: colors.primaryLight }]}
                 onPress={() => navigation.navigate('ContactQRView', { contact: c })}
               >
-                <Icon name="qr-code" size={18} color="#0F766E" />
+                <Icon name="qr-code" size={18} color={colors.primary} />
               </TouchableOpacity>
             </TouchableOpacity>
           ))
@@ -606,31 +655,29 @@ export const ScanContactsHubScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
+  container: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0F766E',
-    paddingHorizontal: 14,
-    paddingBottom: 14,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
     gap: 10,
   },
   backBtn: { padding: 4 },
-  headerTitle: { fontSize: 19, fontWeight: '800', color: '#FFFFFF' },
-  headerSub: { fontSize: 11.5, color: '#CCFBF1' },
-  langPill: {
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+  headerLogoBadge: {
+    width: 36,
+    height: 36,
     borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  langText: { color: '#FFFFFF', fontWeight: '700', fontSize: 12 },
-  syncHeaderBtn: { padding: 6 },
+  headerTitle: { fontSize: 19, fontWeight: '800', letterSpacing: -0.3 },
+  headerSub: { fontSize: 11.5, marginTop: 1 },
   processingBar: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: '#115E59',
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
@@ -640,48 +687,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: '#FEF3C7',
-    borderColor: '#F59E0B',
     borderWidth: 1,
     padding: 12,
-    borderRadius: 14,
+    borderRadius: borderRadius.md,
   },
-  backupBannerText: { flex: 1, fontSize: 12.5, fontWeight: '700', color: '#92400E' },
-  heroScanBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#0F766E',
-    borderRadius: 20,
-    padding: 16,
-    gap: 14,
-  },
-  heroIconWrap: {
-    width: 52,
-    height: 52,
-    borderRadius: 16,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroTitle: { fontSize: 16.5, fontWeight: '800', color: '#FFFFFF' },
-  heroSub: { fontSize: 12, color: '#CCFBF1', marginTop: 2, lineHeight: 16 },
-  sectionTitle: { fontSize: 14.5, fontWeight: '800', color: '#0F172A' },
+  backupBannerText: { flex: 1, fontSize: 12.5, fontWeight: '700' },
+  sectionTitle: { fontSize: 14.5, fontWeight: '800' },
   methodsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 10,
   },
   methodTile: {
-    width: '23%',
-    minWidth: 74,
+    width: '22.5%',
+    minWidth: 70,
     flexGrow: 1,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 10,
+    borderRadius: borderRadius.md,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
     alignItems: 'center',
     gap: 6,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
   },
   methodIcon: {
     width: 38,
@@ -690,7 +716,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  methodTitle: { fontSize: 11.5, fontWeight: '700', color: '#1E293B', textAlign: 'center' },
+  methodTitle: { fontSize: 11.5, fontWeight: '700', textAlign: 'center' },
   savedHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -701,76 +727,70 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: '#F0FDFA',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#99F6E4',
   },
-  gridToggleText: { fontSize: 12, fontWeight: '700', color: '#0F766E' },
+  gridToggleText: { fontSize: 12, fontWeight: '700' },
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 14,
-    paddingHorizontal: 12,
+    borderRadius: 22,
+    paddingHorizontal: 14,
     height: 44,
     gap: 8,
   },
-  searchInput: { flex: 1, fontSize: 14.5, color: '#0F172A' },
+  searchInput: { flex: 1, fontSize: 14.5 },
   filterRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   filterChip: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 12,
-    backgroundColor: '#E2E8F0',
+    borderRadius: 14,
   },
-  filterChipActive: { backgroundColor: '#0F766E' },
-  filterText: { fontSize: 12, fontWeight: '700', color: '#334155' },
-  filterTextActive: { color: '#FFFFFF' },
+  filterText: { fontSize: 12, fontWeight: '700' },
   emptyCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
+    borderRadius: borderRadius.lg,
     padding: 24,
     alignItems: 'center',
     gap: 8,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
   },
-  emptyTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
-  emptyMsg: { fontSize: 13, color: '#64748B', textAlign: 'center', lineHeight: 18 },
+  emptyIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  emptyTitle: { fontSize: 16, fontWeight: '800' },
+  emptyMsg: { fontSize: 13, textAlign: 'center', lineHeight: 18 },
   contactCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: borderRadius.lg,
     padding: 12,
     gap: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
   },
   avatar: { width: 46, height: 46, borderRadius: 23 },
   avatarFallback: {
     width: 46,
     height: 46,
     borderRadius: 23,
-    backgroundColor: '#CCFBF1',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarLetter: { fontSize: 18, fontWeight: '800', color: '#0F766E' },
-  contactName: { fontSize: 15, fontWeight: '700', color: '#0F172A' },
-  contactMeta: { fontSize: 12.5, color: '#64748B', marginTop: 2 },
+  avatarLetter: { fontSize: 18, fontWeight: '800' },
+  contactName: { fontSize: 15, fontWeight: '700' },
+  contactMeta: { fontSize: 12.5, marginTop: 2 },
   qrMiniBtn: {
     padding: 8,
-    backgroundColor: '#F0FDFA',
     borderRadius: 10,
   },
   restoreBtn: {
-    backgroundColor: '#0F766E',
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 10,
@@ -779,30 +799,26 @@ const styles = StyleSheet.create({
   photoGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   photoTile: {
     width: '48%',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: borderRadius.lg,
     padding: 12,
     alignItems: 'center',
     gap: 8,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
   },
   tilePhoto: { width: 84, height: 84, borderRadius: 42 },
   tilePlaceholder: {
     width: 84,
     height: 84,
     borderRadius: 42,
-    backgroundColor: '#CCFBF1',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tileInitial: { fontSize: 32, fontWeight: '800', color: '#0F766E' },
-  tileName: { fontSize: 14.5, fontWeight: '700', color: '#0F172A' },
+  tileInitial: { fontSize: 32, fontWeight: '800' },
+  tileName: { fontSize: 14.5, fontWeight: '700' },
   tileCallBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: '#0F766E',
     paddingHorizontal: 16,
     paddingVertical: 7,
     borderRadius: 12,

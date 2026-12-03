@@ -324,6 +324,12 @@ const NOISE_PHRASES = [
   'timing',
   'open daily',
   'sunday closed',
+  'complete solution',
+  'one stop solution',
+  'all types of',
+  'manufacturer',
+  'supplier',
+  'quality service',
 ];
 
 interface AnnotatedLine {
@@ -331,6 +337,8 @@ interface AnnotatedLine {
   height: number;
   top: number;
   left: number;
+  right: number;
+  hasFrame?: boolean;
   index: number;
 }
 
@@ -437,11 +445,20 @@ function buildAnnotatedLines(rawText: string, blocks?: OcrBlock[]): AnnotatedLin
         for (const line of block.lines) {
           const t = line.text.trim();
           if (!t) continue;
+          const left = line.frame?.left ?? block.frame?.left ?? 0;
+          const height = line.frame?.height || block.frame?.height || 20;
+          const right =
+            line.frame?.right ??
+            (line.frame?.width ? left + line.frame.width : undefined) ??
+            block.frame?.right ??
+            left + t.length * 10;
           items.push({
             text: t,
-            height: line.frame?.height || block.frame?.height || 20,
+            height,
             top: line.frame?.top ?? block.frame?.top ?? idx * 30,
-            left: line.frame?.left ?? block.frame?.left ?? 0,
+            left,
+            right,
+            hasFrame: Boolean(line.frame || block.frame),
             index: idx++,
           });
         }
@@ -449,11 +466,16 @@ function buildAnnotatedLines(rawText: string, blocks?: OcrBlock[]): AnnotatedLin
         for (const sub of block.text.split(/\r?\n/)) {
           const t = sub.trim();
           if (!t) continue;
+          const left = block.frame?.left ?? 0;
+          const height = block.frame?.height || 20;
+          const right = block.frame?.right ?? left + t.length * 10;
           items.push({
             text: t,
-            height: block.frame?.height || 20,
+            height,
             top: block.frame?.top ?? idx * 30,
-            left: block.frame?.left ?? 0,
+            left,
+            right,
+            hasFrame: Boolean(block.frame),
             index: idx++,
           });
         }
@@ -461,12 +483,34 @@ function buildAnnotatedLines(rawText: string, blocks?: OcrBlock[]): AnnotatedLin
     }
     if (items.length > 0) {
       // Sort top-to-bottom (grouping lines on nearly the same baseline left-to-right)
-      return items.sort((a, b) => {
+      const sorted = items.sort((a, b) => {
         if (Math.abs(a.top - b.top) <= Math.min(a.height, b.height) * 0.45) {
           return a.left - b.left;
         }
         return a.top - b.top;
       });
+
+      // Merge horizontally adjacent OCR fragments on the same baseline (e.g. split first+last name or "+91 98480" + "12345")
+      const merged: AnnotatedLine[] = [];
+      for (const cur of sorted) {
+        const prev = merged[merged.length - 1];
+        const gap = prev ? cur.left - prev.right : Infinity;
+        if (
+          prev &&
+          prev.hasFrame &&
+          cur.hasFrame &&
+          Math.abs(cur.top - prev.top) <= Math.min(cur.height, prev.height) * 0.45 &&
+          gap >= -8 &&
+          gap <= Math.max(cur.height, prev.height) * 2.0
+        ) {
+          prev.text = `${prev.text} ${cur.text}`.replace(/\s+/g, ' ').trim();
+          prev.right = Math.max(prev.right, cur.right);
+          prev.height = Math.max(prev.height, cur.height);
+        } else {
+          merged.push({ ...cur });
+        }
+      }
+      return merged;
     }
   }
 
@@ -479,8 +523,31 @@ function buildAnnotatedLines(rawText: string, blocks?: OcrBlock[]): AnnotatedLin
       height: idx === 0 ? 28 : 20,
       top: idx * 30,
       left: 0,
+      right: text.length * 10,
+      hasFrame: false,
       index: idx,
     }));
+}
+
+function cleanBulletArtifacts(line: string): string {
+  return line
+    .replace(/^[\s•●▪▸★✦❖►➢➣\-–—|_~•]+/, '')
+    .replace(/[\s•●▪▸★✦❖►➢➣]+$/, '')
+    .trim();
+}
+
+function stripInlineContacts(line: string): string {
+  return cleanBulletArtifacts(
+    line
+      .replace(/[a-zA-Z0-9._%+-]+\s*@\s*[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, ' ')
+      .replace(/(?:https?:\/\/|www\.)\S+/gi, ' ')
+      .replace(/(?:ph|mob|mobile|tel|cell|off|office|wa|m|t|o)\s*[:.-]\s*(?:\+?\d[\d\s./()-]{6,})/gi, ' ')
+      .replace(/(?:\+?\d{1,3}[\s.-]?)?(?:\(\s*0?\d{2,5}\s*\)[\s.-]?)?\d{3,5}[\s.-]?\d{3,5}(?:[\s.-]?\d{2,4})?/g, (m) =>
+        m.replace(/\D/g, '').length >= 7 ? ' ' : m
+      )
+      .replace(/\s{2,}/g, ' ')
+      .replace(/^[,/|;:\s-]+|[,/|;:\s-]+$/g, '')
+  );
 }
 
 function isLikelyAddressLine(line: string): boolean {
@@ -738,15 +805,40 @@ export function parseContactInput(
     };
   }
 
-  // 2. Extract structured entities from text
-  const phones = extractPhonesFromText(rawText);
-  const emails = extractEmailsFromText(rawText);
-  const links = extractLinksFromText(rawText, emails);
+  // 2. Build layout-aware lines first so split horizontal phone tokens are stitched cleanly before extraction
+  const lines = buildAnnotatedLines(rawText, blocks);
+  const stitchedText = lines.map((l) => l.text).join('\n');
 
-  // Domain keywords to help identify Company Name (e.g. "srisaiinfra" from www.srisaiinfra.com)
+  // Extract structured entities from both rawText and stitched row-text
+  const rawPhones = extractPhonesFromText(rawText);
+  const stitchedPhones = stitchedText && stitchedText !== rawText ? extractPhonesFromText(stitchedText) : [];
+  const phoneMap = new Map<string, typeof rawPhones[number]>();
+  for (const p of [...rawPhones, ...stitchedPhones]) {
+    const k = p.number.replace(/\D/g, '').slice(-10);
+    if (k && !phoneMap.has(k)) phoneMap.set(k, p);
+  }
+  const phones = Array.from(phoneMap.values()).slice(0, 5);
+  if (phones.length > 0 && !phones.some((p) => p.primary)) {
+    const mobileIdx = phones.findIndex((p) => p.label === 'mobile');
+    phones[mobileIdx >= 0 ? mobileIdx : 0].primary = true;
+  }
+
+  const emails = extractEmailsFromText(stitchedText || rawText);
+  const links = extractLinksFromText(stitchedText || rawText, emails);
+
+  // Domain & email local-part keywords to identify Company Name and Person Name
   const domainHints: string[] = [];
+  const emailNameTokens: string[] = [];
   for (const e of emails) {
-    const dom = e.address.split('@')[1]?.split('.')[0];
+    const [localPart, domainPart] = e.address.split('@');
+    if (localPart) {
+      for (const tok of localPart.toLowerCase().split(/[._\-0-9]+/)) {
+        if (tok.length >= 3 && !['info', 'sales', 'contact', 'admin', 'office', 'support', 'hello', 'mail'].includes(tok)) {
+          emailNameTokens.push(tok);
+        }
+      }
+    }
+    const dom = domainPart?.split('.')[0];
     if (dom && !['gmail', 'yahoo', 'outlook', 'hotmail', 'icloud', 'rediffmail'].includes(dom)) {
       domainHints.push(dom.toLowerCase());
     }
@@ -758,10 +850,20 @@ export function parseContactInput(
     }
   }
 
-  // 3. Voice / quick text hint ("Ramu, number 98...")
-  if (sourceHint === 'voice' || rawText.split(/\r?\n/).length <= 2) {
+  // 3. Voice / quick text hint ("Ramu, number 98...") — do not hijack camera/gallery card labels like "Prop: Suresh"
+  if (
+    sourceHint === 'voice' ||
+    (sourceHint !== 'camera' && sourceHint !== 'gallery' && rawText.split(/\r?\n/).length <= 2)
+  ) {
     const voiceHint = parseVoiceOrMessagePattern(rawText);
-    if (voiceHint.name && phones.length > 0 && rawText.split(/\r?\n/).length <= 2) {
+    if (
+      voiceHint.name &&
+      phones.length > 0 &&
+      rawText.split(/\r?\n/).length <= 2 &&
+      !/^(?:prop|proprietor|partner|director|founder|owner|ceo|md|mgr|manager|name|company|mob|ph|tel)$/i.test(
+        voiceHint.name
+      )
+    ) {
       return {
         name: voiceHint.name,
         nameSource: sourceHint === 'voice' ? 'voice' : 'ocr',
@@ -783,24 +885,45 @@ export function parseContactInput(
   }
 
   // 4. Layout-aware line classification for Visiting Cards & Shop Boards
-  const lines = buildAnnotatedLines(rawText, blocks);
   let name = '';
   let company = '';
   let designation = '';
   const addressLines: string[] = [];
   const remainingCandidates: AnnotatedLine[] = [];
 
-  // Pre-pass: explicit prefixes ("Name:", "Company:", "Designation:", "Address:") and inline "Name - Role"
+  const findColumnNeighborAbove = (idx: number, target: AnnotatedLine): AnnotatedLine | undefined => {
+    let best: AnnotatedLine | undefined;
+    let bestDist = Infinity;
+    for (let j = idx - 1; j >= 0; j--) {
+      const cand = lines[j];
+      if (cand.top >= target.top && target.hasFrame && cand.hasFrame) continue;
+      // Check horizontal overlap or close left alignment if bounding boxes exist
+      if (target.hasFrame && cand.hasFrame) {
+        const overlapsX = Math.min(cand.right, target.right) - Math.max(cand.left, target.left) > -40;
+        const closeLeft = Math.abs(cand.left - target.left) <= 90;
+        if (!overlapsX && !closeLeft) continue;
+      }
+      const dy = target.hasFrame && cand.hasFrame ? target.top - cand.top : idx - j;
+      if (dy > 0 && dy < bestDist) {
+        bestDist = dy;
+        best = cand;
+      }
+    }
+    return best;
+  };
+
+  // Pre-pass: explicit prefixes, honorific+designation, and inline splits
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
-    const t = l.text;
+    const t = cleanBulletArtifacts(l.text);
+    if (!t) continue;
 
     if (/^(?:name|contact|person|attn)\s*[:.-]\s+/i.test(t) && !name) {
-      name = cleanLabelPrefix(t);
+      name = stripInlineContacts(cleanLabelPrefix(t));
       continue;
     }
     if (/^(?:company|firm|org|organization|business)\s*[:.-]\s+/i.test(t) && !company) {
-      company = cleanLabelPrefix(t);
+      company = stripInlineContacts(cleanLabelPrefix(t));
       continue;
     }
     if (/^(?:designation|role|title|position)\s*[:.-]\s+/i.test(t) && !designation) {
@@ -813,11 +936,42 @@ export function parseContactInput(
       continue;
     }
 
+    // Handle "Prop: Ramesh Kumar" / "Proprietor - Ramesh Kumar" / "Director: Vikram Verma"
+    const roleColonMatch = t.match(
+      /^(prop\.?|proprietor|partner|director|managing\s+director|founder|co-?founder|owner|ceo|cfo|cto|md|manager|adv\.?|advocate|ca\.?)\s*[:.\-–—]\s+([\p{L}][\p{L}\s.]{1,40})$/iu
+    );
+    if (roleColonMatch) {
+      const rolePart = roleColonMatch[1].replace(/[.:]+$/, '').trim();
+      const personPart = stripInlineContacts(roleColonMatch[2]);
+      if (!designation) designation = rolePart;
+      if (!name && personPart && !isLikelyCompany(personPart, domainHints)) {
+        name = personPart;
+      }
+      continue;
+    }
+
+    // Handle "Dr. Priya Nair" / "Adv. Mahesh Rao" / "CA. Rohit Jain" / "Er. Karthik"
+    if (
+      !name &&
+      /^(?:dr\.?|adv\.?|ca\.?|er\.?|prof\.?)\s+[\p{L}][\p{L}\s.]{2,38}$/iu.test(t) &&
+      !isLikelyAddressLine(t) &&
+      !isLikelyCompany(t, domainHints)
+    ) {
+      name = stripInlineContacts(t);
+      if (!designation) {
+        if (/^dr\.?\s/i.test(t)) designation = 'Doctor';
+        else if (/^adv\.?\s/i.test(t)) designation = 'Advocate';
+        else if (/^ca\.?\s/i.test(t)) designation = 'Chartered Accountant';
+        else if (/^er\.?\s/i.test(t)) designation = 'Engineer';
+      }
+      continue;
+    }
+
     // Handle "Aarav Sharma | Managing Director" or "Aarav Sharma - Sales Manager"
     const inlineSplit = t.split(/\s*[|–—-]\s*/);
     if (inlineSplit.length === 2 && isLikelyDesignation(inlineSplit[1]) && !isLikelyAddressLine(t)) {
       if (!name && !isNoiseOrContactMetadata(inlineSplit[0])) {
-        name = inlineSplit[0].trim();
+        name = stripInlineContacts(inlineSplit[0]);
       }
       if (!designation) {
         designation = inlineSplit[1].trim();
@@ -826,7 +980,6 @@ export function parseContactInput(
     }
 
     if (isLikelyAddressLine(t)) {
-      // Strip trailing phone/email if accidentally on same line
       const cleanedAddr = t
         .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '')
         .replace(/(?:ph|mob|tel|cell)[:.\s-]*\+?\d[\d\s-]{7,}/gi, '')
@@ -836,32 +989,47 @@ export function parseContactInput(
     }
 
     if (isNoiseOrContactMetadata(t)) {
+      // Even on a noisy line like "Rahul Sharma +91 98480 12345", salvage any pure name text if present
+      const stripped = stripInlineContacts(t);
+      if (
+        stripped.length >= 3 &&
+        stripped.length <= 42 &&
+        !isNoiseOrContactMetadata(stripped) &&
+        !isLikelyAddressLine(stripped)
+      ) {
+        remainingCandidates.push({ ...l, text: stripped });
+      }
       continue;
     }
 
     if (!designation && isLikelyDesignation(t) && !isLikelyCompany(t, domainHints)) {
       designation = t;
-      // Strong signal: the line immediately above designation on a visiting card is almost always the Person Name!
-      if (!name && i > 0) {
-        const prev = lines[i - 1];
-        if (
-          !isNoiseOrContactMetadata(prev.text) &&
-          !isLikelyAddressLine(prev.text) &&
-          !isLikelyCompany(prev.text, domainHints) &&
-          prev.text.split(/\s+/).length <= 5
-        ) {
-          name = cleanLabelPrefix(prev.text).replace(HONORIFIC_REGEX, (m) => m.trim() + ' ').trim();
+      // Column-aware lookup: line directly above designation in same column is almost always the Person Name
+      if (!name) {
+        const prev = findColumnNeighborAbove(i, l);
+        if (prev) {
+          const cleanedPrev = stripInlineContacts(cleanLabelPrefix(prev.text));
+          if (
+            cleanedPrev &&
+            !isNoiseOrContactMetadata(cleanedPrev) &&
+            !isLikelyAddressLine(cleanedPrev) &&
+            !isLikelyCompany(cleanedPrev, domainHints) &&
+            cleanedPrev.split(/\s+/).length <= 5
+          ) {
+            name = cleanedPrev.replace(HONORIFIC_REGEX, (m) => m.trim() + ' ').trim();
+          }
         }
       }
       continue;
     }
 
     if (!company && isLikelyCompany(t, domainHints)) {
-      company = cleanLabelPrefix(t);
+      company = stripInlineContacts(cleanLabelPrefix(t)) || cleanLabelPrefix(t);
       continue;
     }
 
-    remainingCandidates.push(l);
+    const strippedCand = stripInlineContacts(t);
+    remainingCandidates.push(strippedCand ? { ...l, text: strippedCand } : { ...l, text: t });
   }
 
   // If address was split across a line right before a pincode line, append pincode-bearing lines already captured;
@@ -891,21 +1059,60 @@ export function parseContactInput(
   });
 
   if (!name) {
-    // First look for explicit honorific or 2-3 word human name shape
+    // Score each candidate as a Person Name using honorifics, email local-part match, Title-Case shape & card hierarchy
     const honorificCand = unused.find((c) => HONORIFIC_REGEX.test(c.text));
     if (honorificCand) {
       name = honorificCand.text;
     } else {
-      const personCand = byProminence.find((c) => {
-        const words = c.text.split(/\s+/);
-        const hasDigits = /\d/.test(c.text);
-        const allCapsLong = c.text === c.text.toUpperCase() && words.length >= 2 && c.text.length > 14;
-        // On a visiting card, ALL CAPS giant header is usually Company unless no company exists yet
-        if (allCapsLong && !company) return false;
-        return !hasDigits && words.length >= 1 && words.length <= 4 && c.text.length <= 42;
-      });
-      if (personCand) {
-        name = personCand.text;
+      const scored = unused
+        .map((c, idx) => {
+          const words = c.text.split(/\s+/).filter(Boolean);
+          const hasDigits = /\d/.test(c.text);
+          if (hasDigits || words.length < 1 || words.length > 4 || c.text.length > 44 || c.text.length < 2) {
+            return { c, score: -1000 };
+          }
+          let score = 0;
+          const lower = c.text.toLowerCase();
+          // Email local-part match (e.g. ramesh.kumar@ -> "Ramesh Kumar")
+          if (emailNameTokens.some((tok) => lower.includes(tok))) {
+            score += 60;
+          }
+          // Mixed/Title Case 2-3 word human name (strongest visual signal on Indian visiting cards)
+          const isAllCaps = c.text === c.text.toUpperCase() && /[A-Z]/.test(c.text);
+          const isTitleCase =
+            words.length >= 2 &&
+            words.every((w) => /^[A-Z\p{Lu}][a-z\p{Ll}.]*$/u.test(w) || /^[A-Z]\.?$/i.test(w));
+          if (isTitleCase) score += 35;
+          else if (!isAllCaps && words.length >= 2) score += 20;
+
+          // 2-3 words look much more like a human name than a 1-word label or 4-word banner
+          if (words.length === 2 || words.length === 3) score += 15;
+
+          // If ALL CAPS is the very top element and no company has been found yet while other Title-Case names exist,
+          // it is likely a Company / Shop name (e.g. "SHREE BALAJI" above "Ramesh Agarwal").
+          const hasTitleCaseOther = unused.some(
+            (o) =>
+              o !== c &&
+              o.text !== o.text.toUpperCase() &&
+              !/\d/.test(o.text) &&
+              o.text.split(/\s+/).length >= 2 &&
+              o.text.split(/\s+/).length <= 4
+          );
+          if (isAllCaps && !company && (idx === 0 || c.top === byProminence[0]?.top) && hasTitleCaseOther) {
+            score -= 40;
+          } else if (isAllCaps && (company || !hasTitleCaseOther)) {
+            score += 15;
+          }
+
+          // Moderate prominence bonus for large person names
+          score += Math.min(20, Math.round(c.height / 3));
+          return { c, score };
+        })
+        .filter((x) => x.score > -100)
+        .sort((a, b) => b.score - a.score);
+
+      if (scored.length > 0) {
+        name = scored[0].c.text;
       }
     }
   }

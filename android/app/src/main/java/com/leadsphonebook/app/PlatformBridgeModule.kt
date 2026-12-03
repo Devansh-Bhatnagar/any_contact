@@ -123,8 +123,26 @@ class PlatformBridgeModule(private val reactContext: ReactApplicationContext) :
                     val ndefMsg = rawMsgs[0] as? NdefMessage
                     val recordsText = mutableListOf<String>()
                     ndefMsg?.records?.forEach { rec ->
-                        val payloadStr = String(rec.payload, Charsets.UTF_8)
-                        recordsText.add(payloadStr)
+                        val payload = rec.payload
+                        val payloadStr = if (
+                            rec.tnf == android.nfc.NdefRecord.TNF_WELL_KNOWN &&
+                            rec.type.contentEquals(android.nfc.NdefRecord.RTD_TEXT) &&
+                            payload.isNotEmpty()
+                        ) {
+                            val encoding = if ((payload[0].toInt() and 0x80) == 0) Charsets.UTF_8 else Charsets.UTF_16
+                            val langLen = payload[0].toInt() and 0x3F
+                            val textOffset = 1 + langLen
+                            if (payload.size > textOffset) {
+                                String(payload, textOffset, payload.size - textOffset, encoding)
+                            } else {
+                                ""
+                            }
+                        } else {
+                            String(payload, Charsets.UTF_8)
+                        }
+                        if (payloadStr.isNotBlank()) {
+                            recordsText.add(payloadStr)
+                        }
                     }
                     if (recordsText.isNotEmpty()) {
                         return Arguments.createMap().apply {
@@ -186,7 +204,16 @@ class PlatformBridgeModule(private val reactContext: ReactApplicationContext) :
             }
             val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
             val pendingIntent = PendingIntent.getActivity(activity, 0, intent, flags)
-            val filters = arrayOf(IntentFilter(NfcAdapter.ACTION_NDEF_DISCOVERED))
+            val ndefFilter = IntentFilter(NfcAdapter.ACTION_NDEF_DISCOVERED).apply {
+                try {
+                    addDataType("*/*")
+                } catch (_: Exception) {
+                }
+            }
+            val filters = arrayOf(
+                ndefFilter,
+                IntentFilter(NfcAdapter.ACTION_TAG_DISCOVERED)
+            )
             activity.runOnUiThread {
                 try {
                     adapter.enableForegroundDispatch(activity, pendingIntent, filters, null)
@@ -215,6 +242,16 @@ class PlatformBridgeModule(private val reactContext: ReactApplicationContext) :
             }
         }
         promise.resolve(true)
+    }
+
+    @ReactMethod
+    fun addListener(eventName: String?) {
+        // Required for React Native NativeEventEmitter compatibility
+    }
+
+    @ReactMethod
+    fun removeListeners(count: Int) {
+        // Required for React Native NativeEventEmitter compatibility
     }
 
     private fun emit(eventName: String, params: WritableMap) {

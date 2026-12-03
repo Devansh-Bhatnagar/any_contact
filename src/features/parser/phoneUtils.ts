@@ -84,6 +84,7 @@ export function spokenWordsToDigits(input: string): string {
   const tokens = normalized.split(/(\s+|[,;]+)/);
   const out: string[] = [];
   let i = 0;
+  let lastWasSpokenDigit = false;
 
   while (i < tokens.length) {
     const raw = tokens[i];
@@ -93,14 +94,17 @@ export function spokenWordsToDigits(input: string): string {
       const nextWord = tokens[i + 2].toLowerCase().replace(/[^a-z0-9]/g, '');
       const digit = SPOKEN_DIGIT_WORDS[nextWord] ?? (/^\d$/.test(nextWord) ? nextWord : '');
       if (digit) {
+        if (lastWasSpokenDigit && out.length > 0 && /^\s+$/.test(out[out.length - 1])) {
+          out.pop();
+        }
         out.push(clean === 'double' ? digit.repeat(2) : digit.repeat(3));
+        lastWasSpokenDigit = true;
         i += 3;
         continue;
       }
     }
 
     if (clean in SPOKEN_DIGIT_WORDS) {
-      // Only treat single-letter 'o' as 0 if it is plain "o" (not "O:" office label) and adjacent to spoken digit words
       if (clean === 'o') {
         const isPlainO = /^[oO]$/.test(raw.trim());
         const prevClean = i >= 2 ? tokens[i - 2].toLowerCase().replace(/[^a-z0-9]/g, '') : '';
@@ -108,20 +112,33 @@ export function spokenWordsToDigits(input: string): string {
         const hasSpokenDigitNeighbor =
           prevClean in SPOKEN_DIGIT_WORDS ||
           nextClean in SPOKEN_DIGIT_WORDS;
-        out.push(isPlainO && hasSpokenDigitNeighbor ? '0' : raw);
+        if (isPlainO && hasSpokenDigitNeighbor) {
+          if (lastWasSpokenDigit && out.length > 0 && /^\s+$/.test(out[out.length - 1])) {
+            out.pop();
+          }
+          out.push('0');
+          lastWasSpokenDigit = true;
+        } else {
+          out.push(raw);
+          lastWasSpokenDigit = false;
+        }
       } else {
+        if (lastWasSpokenDigit && out.length > 0 && /^\s+$/.test(out[out.length - 1])) {
+          out.pop();
+        }
         out.push(SPOKEN_DIGIT_WORDS[clean]);
+        lastWasSpokenDigit = true;
       }
+    } else if (/^\s+$/.test(raw)) {
+      out.push(raw);
     } else {
       out.push(raw);
+      lastWasSpokenDigit = false;
     }
     i++;
   }
 
-  // Collapse spaces between adjacent digits: "9 8 4 8 0" -> "98480"
-  return out
-    .join('')
-    .replace(/(\d)\s+(?=\d)/g, '$1');
+  return out.join('');
 }
 
 /**
@@ -129,6 +146,8 @@ export function spokenWordsToDigits(input: string): string {
  */
 export function repairOcrPhoneString(raw: string): string {
   let s = convertIndicDigitsToAscii(raw);
+  // Strip optional "(0)" trunk prefix in "+91 (0) 98480 12345" or "91(0)98480..."
+  s = s.replace(/(\+?91[\s.-]*)\(\s*0\s*\)[\s.-]*/g, '$1');
   // Only replace letters when they look embedded inside a numeric token
   s = s.replace(/[OoQq](?=\d)|(?<=\d)[OoQq]/g, '0');
   s = s.replace(/[lI|](?=\d)|(?<=\d)[lI|]/g, '1');
@@ -157,19 +176,28 @@ export function normalizeToE164(raw: string, defaultCountryCode = '+91'): string
     }
   }
 
-  // Handle "+91..." or "91..." (12 digits starting with 91 and valid Indian mobile/STD)
+  // Handle "+91..." or "91..." (also handles "+91 09848012345")
   if (hasLeadingPlus) {
-    // Reject obvious noise
+    if (digits.startsWith('910') && digits.length === 13 && /^[1-9]/.test(digits.slice(3))) {
+      return `+91${digits.slice(3)}`;
+    }
     if (digits.length < 7 || digits.length > 15) return null;
-    // Common OCR double-plus or missing digits check for India: +91 + 10 digits
     if (digits.startsWith('91') && digits.length === 12) {
       return `+${digits}`;
     }
     return `+${digits}`;
   }
 
-  // 12 digits starting with 91 and valid Indian mobile [6-9]
-  if (digits.length === 12 && digits.startsWith('91') && /^[6-9]/.test(digits.slice(2))) {
+  // Handle "0919848012345" or "9109848012345"
+  if (digits.length === 13 && (digits.startsWith('091') || digits.startsWith('910'))) {
+    const sub = digits.slice(3);
+    if (/^[1-9]\d{9}$/.test(sub)) {
+      return `+91${sub}`;
+    }
+  }
+
+  // 12 digits starting with 91 and valid Indian mobile/STD [1-9]
+  if (digits.length === 12 && digits.startsWith('91') && /^[1-9]/.test(digits.slice(2))) {
     return `+${digits}`;
   }
 
@@ -269,7 +297,6 @@ export function extractPhonesFromText(rawText: string): ContactPhone[] {
   const seenKeys = new Set<string>();
 
   const pushNumber = (candidate: string, contextPrefix: string) => {
-    // Reject Indian 6-digit pincodes or dates or GSTIN fragments
     const digitsOnly = repairOcrPhoneString(candidate).replace(/\D/g, '');
     if (digitsOnly.length < 7) return;
     if (/^(19|20)\d{6}$/.test(digitsOnly)) return; // YYYYMMDD date
@@ -290,45 +317,77 @@ export function extractPhonesFromText(rawText: string): ContactPhone[] {
   };
 
   for (const rawLine of lines) {
-    const line = repairOcrPhoneString(rawLine);
-    // Ignore GSTIN / CIN / PAN lines unless they also contain a phone prefix
-    if (/\b(GSTIN|GST\s*NO|PAN|CIN|TAN|REG\.?\s*NO)\b/i.test(line) && !/\b(mob|ph|tel|cell|call|wa)\b/i.test(line)) {
+    // Strip GSTIN / PAN / CIN / ISO registration codes instead of discarding the entire line
+    let line = repairOcrPhoneString(rawLine)
+      .replace(/\b\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]\b/gi, ' ')
+      .replace(/\bISO[\s:-]*\d{4}(?:[:/-]\d{2,4})?\b/gi, ' ');
+
+    if (
+      /\b(GSTIN|GST\s*NO|PAN|CIN|TAN|REG\.?\s*NO)\b/i.test(line) &&
+      !/\b(mob|mobile|ph|phone|tel|cell|call|wa|whatsapp)\b|\+91|\b[6-9]\d{9}\b/i.test(line)
+    ) {
       continue;
     }
 
-    // Handle shorthand suffix numbers like "9848012345 / 46" or "98480 12345 / 46"
+    // Handle shorthand suffix numbers like "9848012345 / 46 / 47" or "+91 98480 12345 / 46"
     const shorthandMatch = line.match(
-      /(\+?91[\s.-]?)?([6-9]\d{4}[\s.-]?\d{5})\s*[/,&]\s*(\d{2,4})(?!\d)/
+      /(\+?91[\s.-]?)?([6-9]\d{4}[\s.-]?\d{5})\s*[/,&]\s*(\d{2,4}(?:\s*[/,&]\s*\d{2,4})*)(?!\d)/
     );
     if (shorthandMatch) {
       const compactTen = shorthandMatch[2].replace(/\D/g, '');
       const fullBase = (shorthandMatch[1] || '') + compactTen;
-      const suffix = shorthandMatch[3];
-      const second = fullBase.slice(0, fullBase.length - suffix.length) + suffix;
       pushNumber(fullBase, line);
-      pushNumber(second, line);
+      for (const sfx of shorthandMatch[3].split(/[/,&]/)) {
+        const cleanSfx = sfx.trim();
+        if (/^\d{2,4}$/.test(cleanSfx)) {
+          const second = fullBase.slice(0, fullBase.length - cleanSfx.length) + cleanSfx;
+          pushNumber(second, line);
+        }
+      }
     }
 
-    // Match phone-like patterns
-    const phoneRegex =
-      /(?:\+?\d{1,3}[\s.-]?)?(?:\(\s*0?\d{2,5}\s*\)|0?\d{2,5})?[\s.-]?\d{3,5}[\s.-]?\d{3,5}(?:[\s.-]?\d{2,4})?/g;
+    // Split on explicit field delimiters or 2+ spaces so adjacent pincode+phone or two numbers don't merge
+    const segments = line.split(/[|;,•\u2022]+|\s{2,}/);
+    for (const seg of segments) {
+      const phoneRegex =
+        /(?:\+\s*\d{1,3}[\s.-]?)?(?:\(\s*0?\d{1,5}\s*\)[\s.-]?)?(?:\d[\d\s.-]{5,28}\d)/g;
 
-    let match: RegExpExecArray | null;
-    while ((match = phoneRegex.exec(line)) !== null) {
-      const rawMatch = match[0].trim();
-      const digits = rawMatch.replace(/\D/g, '');
-      // Must be 10..15 digits (or 7..9 if explicitly prefixed by Tel/Ph/Office/Fax)
-      const prefixSlice = line.slice(Math.max(0, match.index - 18), match.index);
-      const hasPhoneKeyword = /\b(ph|tel|mob|mobile|cell|off|office|res|fax|wa|whatsapp|call|contact|no|number)\s*[:.-]?$/i.test(
-        prefixSlice
-      );
+      let match: RegExpExecArray | null;
+      while ((match = phoneRegex.exec(seg)) !== null) {
+        const rawMatch = match[0].trim();
+        const digits = rawMatch.replace(/\D/g, '');
+        const prefixSlice = seg.slice(Math.max(0, match.index - 20), match.index);
+        const hasPhoneKeyword =
+          /\b(ph|phone|tel|telephone|mob|mobile|cell|off|office|res|fax|wa|whatsapp|call|contact|no|number|m|t|o)\s*[:.\-\s]*$/i.test(
+            prefixSlice
+          );
 
-      if (digits.length >= 10 && digits.length <= 15) {
-        // Avoid matching 12-digit Aadhaar or 10-digit pure invoice IDs unless formatted or starts with valid Indian code
-        if (digits.length === 10 && !/^[1-9]/.test(digits)) continue;
-        pushNumber(rawMatch, prefixSlice);
-      } else if (digits.length >= 7 && digits.length <= 9 && hasPhoneKeyword) {
-        pushNumber(rawMatch, prefixSlice);
+        // If two 10-digit Indian numbers were joined (e.g. "98480 12345 99890 54321"), extract all of them
+        if (digits.length >= 19) {
+          const tenMatches = rawMatch.match(/(?:\+?91[\s.-]?)?[6-9]\d{4}[\s.-]?\d{5}/g);
+          if (tenMatches && tenMatches.length > 0) {
+            tenMatches.forEach((m) => pushNumber(m, prefixSlice));
+            continue;
+          }
+          if (/^[1-9]\d{9}[1-9]\d{9}$/.test(digits)) {
+            pushNumber(digits.slice(0, 10), prefixSlice);
+            pushNumber(digits.slice(10, 20), prefixSlice);
+            continue;
+          }
+        }
+
+        // Handle Indian 6-digit pincode + single space + 10-digit number
+        if (digits.length >= 16 && /^\d{6}/.test(digits) && /[6-9]\d{9}$/.test(digits)) {
+          pushNumber(digits.slice(-10), prefixSlice);
+          continue;
+        }
+
+        if (digits.length >= 10 && digits.length <= 15) {
+          if (digits.length === 10 && !/^[1-9]/.test(digits)) continue;
+          pushNumber(rawMatch, prefixSlice);
+        } else if (digits.length >= 7 && digits.length <= 9 && hasPhoneKeyword) {
+          pushNumber(rawMatch, prefixSlice);
+        }
       }
     }
   }

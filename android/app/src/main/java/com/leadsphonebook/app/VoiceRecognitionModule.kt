@@ -1,6 +1,7 @@
 package com.leadsphonebook.app
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.speech.RecognizerIntent
 import com.facebook.react.bridge.ActivityEventListener
@@ -79,11 +80,25 @@ class VoiceRecognitionModule(private val reactContext: ReactApplicationContext) 
                 )
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             }
+            if (intent.resolveActivity(currentActivity.packageManager) == null) {
+                promise.reject(
+                    "E_SPEECH_UNAVAILABLE",
+                    "Voice recognition service is not available on this device. Install or enable Google Speech Services, or type/scan instead."
+                )
+                return
+            }
+            speechPromise?.reject("CANCELLED", "Replaced by newer voice request")
             speechPromise = promise
             currentActivity.startActivityForResult(intent, SPEECH_REQUEST_CODE)
+        } catch (_: ActivityNotFoundException) {
+            speechPromise = null
+            promise.reject(
+                "E_SPEECH_UNAVAILABLE",
+                "Voice recognition app is not installed on this device."
+            )
         } catch (e: Exception) {
             speechPromise = null
-            promise.reject("E_SPEECH_FAILED", e.message)
+            promise.reject("E_SPEECH_FAILED", e.message ?: "Speech recognition failed")
         }
     }
 }

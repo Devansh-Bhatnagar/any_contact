@@ -52,6 +52,17 @@ describe('phoneUtils', () => {
     expect(isValidPhoneNumber('1234')).toBe(false);
     expect(phoneCompareKey('+91 98480-12345')).toBe('9848012345');
   });
+
+  it('extracts multiple numbers without merging pincodes or adjacent numbers', () => {
+    const phones = extractPhonesFromText(
+      'Hyderabad - 500081  +91 (0) 98480 12345  99890 54321\nPh: 23456789'
+    );
+    expect(phones.map((p) => p.number)).toEqual([
+      '+919848012345',
+      '+919989054321',
+      '+9123456789',
+    ]);
+  });
 });
 
 describe('contactParser', () => {
@@ -133,6 +144,113 @@ describe('contactParser', () => {
     const geoDraft = parseContactInput('geo:17.385,78.486?q=Balaji+Kirana', 'location');
     expect(geoDraft.address.lat).toBe(17.385);
     expect(geoDraft.name).toBe('Balaji Kirana');
+  });
+
+  it('distinguishes ALL-CAPS shop/company header from smaller person name and email hint', () => {
+    const draft = parseContactInput(
+      {
+        rawText: 'SHREE BALAJI\nRamesh Agarwal\nramesh@shreebalaji.in\n+91 98480 12345',
+        engine: 'mlkit',
+        avgConfidence: 0.9,
+        durationMs: 120,
+        blocks: [
+          {
+            text: 'SHREE BALAJI',
+            frame: { left: 20, top: 10, right: 400, bottom: 70, width: 380, height: 60 },
+            lines: [
+              {
+                text: 'SHREE BALAJI',
+                frame: { left: 20, top: 10, right: 400, bottom: 70, width: 380, height: 60 },
+              },
+            ],
+          },
+          {
+            text: 'Ramesh Agarwal',
+            frame: { left: 20, top: 90, right: 260, bottom: 120, width: 240, height: 30 },
+            lines: [
+              {
+                text: 'Ramesh Agarwal',
+                frame: { left: 20, top: 90, right: 260, bottom: 120, width: 240, height: 30 },
+              },
+            ],
+          },
+          {
+            text: 'ramesh@shreebalaji.in\n+91 98480 12345',
+            frame: { left: 20, top: 140, right: 300, bottom: 200, width: 280, height: 60 },
+            lines: [
+              {
+                text: 'ramesh@shreebalaji.in',
+                frame: { left: 20, top: 140, right: 260, bottom: 165, width: 240, height: 25 },
+              },
+              {
+                text: '+91 98480 12345',
+                frame: { left: 20, top: 170, right: 240, bottom: 195, width: 220, height: 25 },
+              },
+            ],
+          },
+        ],
+      },
+      'camera'
+    );
+    expect(draft.name).toBe('Ramesh Agarwal');
+    expect(draft.company).toBe('SHREE BALAJI');
+    expect(draft.phones[0].number).toBe('+919848012345');
+  });
+
+  it('stitches split horizontal spans and handles two-column layouts + role prefixes', () => {
+    const twoCol = parseContactInput(
+      {
+        rawText: 'APEX DIGITAL\nVikram Verma\nPlot 12, Begumpet\nSales Manager\n+91 98480\n12345',
+        engine: 'mlkit',
+        avgConfidence: 0.92,
+        durationMs: 150,
+        blocks: [
+          {
+            text: 'APEX DIGITAL',
+            frame: { left: 10, top: 10, right: 220, bottom: 50, width: 210, height: 40 },
+            lines: [],
+          },
+          {
+            text: 'Vikram Verma',
+            frame: { left: 360, top: 10, right: 560, bottom: 40, width: 200, height: 30 },
+            lines: [],
+          },
+          {
+            text: 'Plot 12, Begumpet',
+            frame: { left: 10, top: 60, right: 220, bottom: 85, width: 210, height: 25 },
+            lines: [],
+          },
+          {
+            text: 'Sales Manager',
+            frame: { left: 360, top: 55, right: 540, bottom: 80, width: 180, height: 25 },
+            lines: [],
+          },
+          {
+            text: '+91 98480',
+            frame: { left: 360, top: 100, right: 460, bottom: 125, width: 100, height: 25 },
+            lines: [],
+          },
+          {
+            text: '12345',
+            frame: { left: 468, top: 100, right: 530, bottom: 125, width: 62, height: 25 },
+            lines: [],
+          },
+        ],
+      },
+      'camera'
+    );
+    expect(twoCol.name).toBe('Vikram Verma');
+    expect(twoCol.designation).toBe('Sales Manager');
+    expect(twoCol.phones[0].number).toBe('+919848012345');
+
+    const propDraft = parseContactInput('Prop: Suresh Gupta\nM: 98480 12345', 'camera');
+    expect(propDraft.name).toBe('Suresh Gupta');
+    expect(propDraft.designation).toBe('Prop');
+    expect(propDraft.phones[0].number).toBe('+919848012345');
+
+    const inlinePhoneName = parseContactInput('Rahul Sharma +91 98480 12345', 'camera');
+    expect(inlinePhoneName.name).toBe('Rahul Sharma');
+    expect(inlinePhoneName.phones[0].number).toBe('+919848012345');
   });
 });
 

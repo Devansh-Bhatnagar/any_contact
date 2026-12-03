@@ -2,6 +2,8 @@ package com.leadsphonebook.app
 
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -11,15 +13,22 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.location.Geocoder
 import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
+import android.media.MediaScannerConnection
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Base64
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
@@ -163,10 +172,16 @@ class ScanContactsModule(private val reactContext: ReactApplicationContext) :
                             promise.reject("NO_IMAGE", "No image selected")
                             return
                         }
-                        val localUri = copyUriToCache(uri, "gallery_${System.currentTimeMillis()}.jpg")
-                        val map = Arguments.createMap()
-                        map.putString("uri", localUri)
-                        promise.resolve(map)
+                        Thread {
+                            try {
+                                val localUri = copyUriToCache(uri, "gallery_${System.currentTimeMillis()}.jpg")
+                                val map = Arguments.createMap()
+                                map.putString("uri", localUri)
+                                promise.resolve(map)
+                            } catch (e: Exception) {
+                                promise.reject("GALLERY_READ_ERROR", e.message ?: "Failed to read gallery image", e)
+                            }
+                        }.start()
                     }
 
                     REQ_CAMERA_PHOTO -> {
@@ -209,6 +224,32 @@ class ScanContactsModule(private val reactContext: ReactApplicationContext) :
 
     override fun getName(): String = "ScanContactsModule"
 
+    private fun startActivityWithPendingPromise(
+        activity: Activity,
+        intent: Intent,
+        requestCode: Int,
+        promise: Promise,
+        unavailableMessage: String
+    ) {
+        pendingPromise?.let { prev ->
+            try {
+                prev.reject("CANCELLED", "Superseded by another request")
+            } catch (_: Exception) {
+            }
+        }
+        pendingPromise = promise
+        pendingAction = requestCode
+        try {
+            activity.startActivityForResult(intent, requestCode)
+        } catch (_: ActivityNotFoundException) {
+            pendingPromise = null
+            promise.reject("NO_HANDLER_APP", unavailableMessage)
+        } catch (e: Exception) {
+            pendingPromise = null
+            promise.reject("START_ACTIVITY_ERROR", e.message ?: unavailableMessage, e)
+        }
+    }
+
     @ReactMethod
     fun openScanner(mode: String?, promise: Promise) {
         val activity = reactContext.currentActivity
@@ -216,12 +257,16 @@ class ScanContactsModule(private val reactContext: ReactApplicationContext) :
             promise.reject("NO_ACTIVITY", "Current activity is null")
             return
         }
-        pendingPromise = promise
-        pendingAction = REQ_SCANNER
         val intent = Intent(activity, CardScannerActivity::class.java).apply {
             putExtra(CardScannerActivity.EXTRA_MODE, mode ?: "card")
         }
-        activity.startActivityForResult(intent, REQ_SCANNER)
+        startActivityWithPendingPromise(
+            activity,
+            intent,
+            REQ_SCANNER,
+            promise,
+            "Scanner screen could not open on this device"
+        )
     }
 
     @ReactMethod
@@ -231,13 +276,18 @@ class ScanContactsModule(private val reactContext: ReactApplicationContext) :
             promise.reject("NO_ACTIVITY", "Current activity is null")
             return
         }
-        pendingPromise = promise
-        pendingAction = REQ_GALLERY_IMAGE
         val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
             type = "image/*"
             addCategory(Intent.CATEGORY_OPENABLE)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        activity.startActivityForResult(Intent.createChooser(intent, "Select Card Photo"), REQ_GALLERY_IMAGE)
+        startActivityWithPendingPromise(
+            activity,
+            Intent.createChooser(intent, "Select Card Photo"),
+            REQ_GALLERY_IMAGE,
+            promise,
+            "No gallery or photo picker app available on this device"
+        )
     }
 
     @ReactMethod
@@ -249,8 +299,6 @@ class ScanContactsModule(private val reactContext: ReactApplicationContext) :
         }
         val outFile = File(reactContext.cacheDir, "profile_cam_${System.currentTimeMillis()}.jpg")
         pendingCameraFile = outFile
-        pendingPromise = promise
-        pendingAction = REQ_CAMERA_PHOTO
         val contentUri = FileProvider.getUriForFile(
             reactContext,
             "${reactContext.packageName}.fileprovider",
@@ -258,9 +306,16 @@ class ScanContactsModule(private val reactContext: ReactApplicationContext) :
         )
         val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
             putExtra(MediaStore.EXTRA_OUTPUT, contentUri)
-            addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            clipData = ClipData.newRawUri("output", contentUri)
+            addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        activity.startActivityForResult(intent, REQ_CAMERA_PHOTO)
+        startActivityWithPendingPromise(
+            activity,
+            intent,
+            REQ_CAMERA_PHOTO,
+            promise,
+            "No camera app found on this device"
+        )
     }
 
     @ReactMethod
@@ -343,23 +398,41 @@ class ScanContactsModule(private val reactContext: ReactApplicationContext) :
                         .build()
                 )
 
-                var bestResult: Text = Tasks.await(latinRecognizer.process(InputImage.fromBitmap(bitmap, 0)))
+                var bestResult: Text? = try {
+                    Tasks.await(latinRecognizer.process(InputImage.fromBitmap(bitmap, 0)))
+                } catch (_: Exception) {
+                    null
+                }
+                var bestScore = scoreOcrText(bestResult)
                 var bestBitmap = bitmap
                 var usedRotation = 0
 
-                // Auto-rotate fallback if very little text was detected on 0 degrees
-                if (bestResult.text.trim().length < 14) {
+                // Auto-rotate fallback if short text OR no 7+ digit phone candidate detected at 0°
+                val initialText = bestResult?.text?.trim() ?: ""
+                val hasPhoneLikeOnZero = Regex("""\d[\d\s\-().]{6,}\d""").containsMatchIn(initialText)
+                if (initialText.length < 40 || !hasPhoneLikeOnZero) {
                     for (angle in listOf(90, 270, 180)) {
-                        val rotated = rotateBitmap(bitmap, angle.toFloat())
-                        val candidate = Tasks.await(latinRecognizer.process(InputImage.fromBitmap(rotated, 0)))
-                        if (candidate.text.trim().length > bestResult.text.trim().length + 6) {
-                            bestResult = candidate
-                            if (bestBitmap != bitmap) bestBitmap.recycle()
-                            bestBitmap = rotated
-                            usedRotation = angle
+                        var rotated: Bitmap? = null
+                        try {
+                            rotated = rotateBitmap(bitmap, angle.toFloat())
+                            val candidate = Tasks.await(
+                                latinRecognizer.process(InputImage.fromBitmap(rotated, 0))
+                            )
+                            val candScore = scoreOcrText(candidate)
+                            if (candScore > bestScore + 10) {
+                                bestResult = candidate
+                                bestScore = candScore
+                                if (bestBitmap != bitmap) bestBitmap.recycle()
+                                bestBitmap = rotated
+                                usedRotation = angle
+                            } else {
+                                rotated.recycle()
+                            }
+                        } catch (_: Exception) {
+                            rotated?.recycle()
+                        } catch (_: OutOfMemoryError) {
+                            rotated?.recycle()
                             break
-                        } else {
-                            rotated.recycle()
                         }
                     }
                 }
@@ -493,6 +566,8 @@ class ScanContactsModule(private val reactContext: ReactApplicationContext) :
                     })
                 }
                 promise.resolve(response)
+            } catch (_: OutOfMemoryError) {
+                promise.reject("OCR_OOM", "Image is too large for this device's memory. Please crop closer and retry.")
             } catch (e: Exception) {
                 promise.reject("OCR_ERROR", e.message ?: "ML Kit OCR failed", e)
             }
@@ -644,17 +719,22 @@ class ScanContactsModule(private val reactContext: ReactApplicationContext) :
             promise.reject("NO_ACTIVITY", "Current activity is null")
             return
         }
-        pendingPromise = promise
-        pendingAction = REQ_IMPORT_FILE
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             type = "*/*"
             if (mimeTypes != null && mimeTypes.size() > 0) {
                 val arr = Array(mimeTypes.size()) { i -> mimeTypes.getString(i) ?: "*/*" }
                 putExtra(Intent.EXTRA_MIME_TYPES, arr)
             }
         }
-        activity.startActivityForResult(intent, REQ_IMPORT_FILE)
+        startActivityWithPendingPromise(
+            activity,
+            intent,
+            REQ_IMPORT_FILE,
+            promise,
+            "No file manager app found on this device to pick VCF/Excel files"
+        )
     }
 
     @ReactMethod
@@ -663,23 +743,37 @@ class ScanContactsModule(private val reactContext: ReactApplicationContext) :
             try {
                 val clean = base64Data.substringAfter(",")
                 val bytes = Base64.decode(clean, Base64.DEFAULT)
-                val values = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
                         put(
                             MediaStore.Images.Media.RELATIVE_PATH,
                             "${Environment.DIRECTORY_PICTURES}/ScanContacts"
                         )
                     }
+                    val resolver = reactContext.contentResolver
+                    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                        ?: throw RuntimeException("MediaStore insert failed")
+                    resolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    promise.resolve(uri.toString())
+                } else {
+                    @Suppress("DEPRECATION")
+                    val picturesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+                    val outDir = File(picturesDir, "ScanContacts")
+                    if (!outDir.exists()) outDir.mkdirs()
+                    val outFile = File(outDir, fileName)
+                    FileOutputStream(outFile).use { it.write(bytes) }
+                    MediaScannerConnection.scanFile(
+                        reactContext,
+                        arrayOf(outFile.absolutePath),
+                        arrayOf("image/png"),
+                        null
+                    )
+                    promise.resolve(Uri.fromFile(outFile).toString())
                 }
-                val resolver = reactContext.contentResolver
-                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                    ?: throw RuntimeException("MediaStore insert failed")
-                resolver.openOutputStream(uri)?.use { it.write(bytes) }
-                promise.resolve(uri.toString())
             } catch (e: Exception) {
-                promise.reject("GALLERY_SAVE_ERROR", e.message, e)
+                promise.reject("GALLERY_SAVE_ERROR", e.message ?: "Failed to save image", e)
             }
         }.start()
     }
@@ -728,6 +822,17 @@ class ScanContactsModule(private val reactContext: ReactApplicationContext) :
                 }
 
                 val lm = reactContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+                val locationEnabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    lm.isLocationEnabled
+                } else {
+                    lm.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+                        lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+                }
+                if (!locationEnabled) {
+                    promise.reject("LOCATION_DISABLED", "Location (GPS) is turned off. Enable Location in phone settings and try again.")
+                    return@Thread
+                }
+
                 val providers = lm.getProviders(true)
                 var bestLoc: Location? = null
                 for (p in providers) {
@@ -736,22 +841,36 @@ class ScanContactsModule(private val reactContext: ReactApplicationContext) :
                     } catch (_: SecurityException) {
                         null
                     }
-                    if (l != null && (bestLoc == null || l.accuracy < bestLoc.accuracy)) {
+                    if (l != null && (bestLoc == null || l.time > bestLoc.time)) {
                         bestLoc = l
                     }
                 }
+
+                val twoMinutesAgo = System.currentTimeMillis() - 120_000L
+                if (bestLoc == null || bestLoc.time < twoMinutesAgo) {
+                    val freshLoc = requestFreshLocation(lm, hasFine)
+                    if (freshLoc != null) {
+                        bestLoc = freshLoc
+                    }
+                }
+
                 if (bestLoc == null) {
-                    promise.reject("LOCATION_UNAVAILABLE", "No recent GPS location available. Enable GPS and try again.")
+                    promise.reject(
+                        "LOCATION_UNAVAILABLE",
+                        "Could not acquire GPS/network fix. Move near an open area or enable High Accuracy Location and try again."
+                    )
                     return@Thread
                 }
 
                 var addrText = "${bestLoc.latitude}, ${bestLoc.longitude}"
                 try {
-                    val geocoder = Geocoder(reactContext, Locale.getDefault())
-                    @Suppress("DEPRECATION")
-                    val list = geocoder.getFromLocation(bestLoc.latitude, bestLoc.longitude, 1)
-                    if (!list.isNullOrEmpty()) {
-                        addrText = list[0].getAddressLine(0) ?: addrText
+                    if (Geocoder.isPresent()) {
+                        val geocoder = Geocoder(reactContext, Locale.getDefault())
+                        @Suppress("DEPRECATION")
+                        val list = geocoder.getFromLocation(bestLoc.latitude, bestLoc.longitude, 1)
+                        if (!list.isNullOrEmpty()) {
+                            addrText = list[0].getAddressLine(0) ?: addrText
+                        }
                     }
                 } catch (_: Exception) {
                 }
@@ -766,6 +885,56 @@ class ScanContactsModule(private val reactContext: ReactApplicationContext) :
                 promise.reject("LOCATION_ERROR", e.message, e)
             }
         }.start()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun requestFreshLocation(lm: LocationManager, hasFine: Boolean): Location? {
+        val targetProviders = buildList {
+            if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+                add(LocationManager.NETWORK_PROVIDER)
+            }
+            if (hasFine && lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                add(LocationManager.GPS_PROVIDER)
+            }
+        }
+        if (targetProviders.isEmpty()) return null
+
+        val latch = CountDownLatch(1)
+        var captured: Location? = null
+        val listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                if (captured == null || location.accuracy < (captured?.accuracy ?: Float.MAX_VALUE)) {
+                    captured = location
+                }
+                latch.countDown()
+            }
+
+            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+            override fun onProviderEnabled(provider: String) {}
+            override fun onProviderDisabled(provider: String) {}
+        }
+
+        val mainHandler = Handler(Looper.getMainLooper())
+        mainHandler.post {
+            for (provider in targetProviders) {
+                try {
+                    lm.requestLocationUpdates(provider, 0L, 0f, listener, Looper.getMainLooper())
+                } catch (_: Exception) {
+                }
+            }
+        }
+        try {
+            latch.await(6, TimeUnit.SECONDS)
+        } catch (_: InterruptedException) {
+        } finally {
+            mainHandler.post {
+                try {
+                    lm.removeUpdates(listener)
+                } catch (_: Exception) {
+                }
+            }
+        }
+        return captured
     }
 
     private fun copyUriToCache(uri: Uri, targetName: String): String {
@@ -831,15 +1000,25 @@ class ScanContactsModule(private val reactContext: ReactApplicationContext) :
             ExifInterface.ORIENTATION_NORMAL
         }
 
-        val degrees = when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-            else -> 0f
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.postRotate(90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.postRotate(270f)
+                matrix.postScale(-1f, 1f)
+            }
         }
-        val oriented = if (degrees != 0f) {
-            val rot = rotateBitmap(raw, degrees)
-            raw.recycle()
+        val oriented = if (!matrix.isIdentity) {
+            val rot = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
+            if (rot != raw) raw.recycle()
             rot
         } else {
             raw
@@ -866,6 +1045,26 @@ class ScanContactsModule(private val reactContext: ReactApplicationContext) :
 
     private fun containsDevanagari(text: String): Boolean {
         return text.any { it in '\u0900'..'\u097F' }
+    }
+
+    private fun scoreOcrText(result: Text?): Int {
+        if (result == null) return 0
+        val txt = result.text.trim()
+        if (txt.isEmpty()) return 0
+        val alnumCount = txt.count { it.isLetterOrDigit() }
+        val phoneCount = Regex("""\d[\d\s\-().]{6,}\d""").findAll(txt).count()
+        val emailBonus = if (txt.contains("@")) 25 else 0
+        return alnumCount + (phoneCount * 35) + emailBonus
+    }
+
+    @ReactMethod
+    fun addListener(eventName: String?) {
+        // Required for React Native NativeEventEmitter compatibility
+    }
+
+    @ReactMethod
+    fun removeListeners(count: Int) {
+        // Required for React Native NativeEventEmitter compatibility
     }
 
     private fun emitEvent(eventName: String, params: WritableMap) {

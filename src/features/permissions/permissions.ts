@@ -75,3 +75,17 @@ export async function requestWriteContactsPermission(): Promise<boolean> {
   });
   return res === PermissionsAndroid.RESULTS.GRANTED;
 }
+
+export async function requestLegacyStorageWritePermission(): Promise<boolean> {
+  if (Platform.OS !== 'android' || Number(Platform.Version) >= 29) return true;
+  const perm = PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE;
+  const already = await PermissionsAndroid.check(perm);
+  if (already) return true;
+  const res = await PermissionsAndroid.request(perm, {
+    title: 'Storage Permission',
+    message: 'Allow saving the QR code image to your Pictures gallery.',
+    buttonPositive: 'Allow',
+    buttonNegative: 'Cancel',
+  });
+  return res === PermissionsAndroid.RESULTS.GRANTED;
+}
